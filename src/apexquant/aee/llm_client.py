@@ -115,31 +115,46 @@ class AEELiveLLMClient:
             "total_tokens": self.total_tokens,
         }
 
+    def _candidate_models(self) -> list[str]:
+        cands = [self.model_name]
+        if self._injected_client is None:
+            for alt in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-pro"):
+                if alt not in cands:
+                    cands.append(alt)
+        return cands
+
     def verify_connectivity(self) -> bool:
         """Executes a minimal live LLM ping; sets UNAVAILABLE if credentials fail or offline."""
         if not self.is_configured():
             return False
         t0 = time.monotonic()
-        try:
-            resp = self._client.models.generate_content(
-                model=self.model_name,
-                contents="Reply with exact token READY.",
-            )
+        last_exc: Optional[Exception] = None
+        for idx, cand_model in enumerate(self._candidate_models()):
             self.total_calls += 1
             self.last_checked_at = time.time()
-            text = (getattr(resp, "text", "") or "").strip()
-            if not text:
-                raise RuntimeError("Empty response from Gemini API.")
-            self._verified_online = True
-            self.last_error = ""
-            return True
-        except Exception as exc:
-            self.total_calls += 1
-            self.failed_calls += 1
-            self._verified_online = False
-            self.last_checked_at = time.time()
-            self.last_error = f"LLM connectivity check failed ({time.monotonic() - t0:.2f}s): {exc}"
-            return False
+            try:
+                resp = self._client.models.generate_content(
+                    model=cand_model,
+                    contents="Reply with exact token READY.",
+                )
+                text = (getattr(resp, "text", "") or "").strip()
+                if not text:
+                    raise RuntimeError("Empty response from Gemini API.")
+                self.model_name = cand_model
+                self._verified_online = True
+                self.last_error = ""
+                return True
+            except Exception as exc:
+                self.failed_calls += 1
+                last_exc = exc
+                err_txt = str(exc)
+                transient = any(tok in err_txt for tok in ("503", "429", "UNAVAILABLE", "RemoteProtocolError"))
+                if not transient or idx == len(self._candidate_models()) - 1:
+                    break
+                time.sleep(1.0)
+        self._verified_online = False
+        self.last_error = f"LLM connectivity check failed ({time.monotonic() - t0:.2f}s): {last_exc}"
+        return False
 
     def generate_structured(
         self,
@@ -158,10 +173,7 @@ class AEELiveLLMClient:
                 f"Prompt token estimate ({est_in_tokens}) exceeds cycle budget ({max_tokens_budget})."
             )
 
-        candidates = [self.model_name]
-        for alt in ("gemini-2.5-flash", "gemini-2.5-pro", "gemini-3-flash-preview"):
-            if alt not in candidates and self._injected_client is None:
-                candidates.append(alt)
+        candidates = self._candidate_models()
 
         last_exc: Optional[Exception] = None
         for idx, cand_model in enumerate(candidates):
