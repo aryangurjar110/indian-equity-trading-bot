@@ -24,6 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
+from apexquant.aee import aee_v1_router, get_aee_worker, should_auto_start_aee
 from apexquant.agent import agent_v1_router, configure_agent_runtime, get_agent_worker
 from apexquant.api.credentials import EncryptedCredentialVault
 from apexquant.api.security import RateLimitMiddleware
@@ -124,6 +125,9 @@ async def lifespan(app_instance: FastAPI):
     )
     agent_worker = get_agent_worker()
     agent_worker.start()
+    aee_worker = get_aee_worker()
+    if should_auto_start_aee():
+        aee_worker.start()
     if (
         not settings.research.research_mode
         and settings.research.allow_live_execution
@@ -136,7 +140,8 @@ async def lifespan(app_instance: FastAPI):
         trader_service.current_state = "STOPPED"
         trader_service._save_persistent_state()
     yield
-    logger.info("Server shutting down, stopping agent worker and saving persistent state...")
+    logger.info("Server shutting down, stopping workers and saving persistent state...")
+    aee_worker.stop()
     agent_worker.stop(timeout_seconds=3.0)
     trader_service._save_persistent_state()
 
@@ -144,6 +149,7 @@ async def lifespan(app_instance: FastAPI):
 app = FastAPI(title="ApexQuant Autonomous Intelligence, Research & Trading Platform", version="3.1.0", lifespan=lifespan)
 app.include_router(research_router)
 app.include_router(agent_v1_router)
+app.include_router(aee_v1_router)
 
 
 @app.middleware("http")
@@ -1135,6 +1141,7 @@ def research_workstation_html():
 
 _TRADING_DASHBOARD_PATH = settings.project_root / "frontend" / "trading_dashboard.html"
 _AGENT_CONSOLE_PATH = settings.project_root / "frontend" / "agent_console.html"
+_AEE_CONSOLE_PATH = settings.project_root / "frontend" / "aee_console.html"
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -1151,4 +1158,12 @@ def agent_console_html():
     """Autonomous AI Research & Execution-Intelligence Command Centre."""
     if _AGENT_CONSOLE_PATH.exists():
         return _AGENT_CONSOLE_PATH.read_text(encoding="utf-8")
+    return RESEARCH_WORKSTATION_HTML
+
+
+@app.get("/aee", response_class=HTMLResponse)
+def aee_console_html():
+    """Real Autonomous Software Engineering System (AEE) Operational Console."""
+    if _AEE_CONSOLE_PATH.exists():
+        return _AEE_CONSOLE_PATH.read_text(encoding="utf-8")
     return RESEARCH_WORKSTATION_HTML

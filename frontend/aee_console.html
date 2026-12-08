@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ApexQuant AEE — Autonomous Software Engineering Control</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #121824;
+      --surface-alt: #182030;
+      --surface-deep: #090d14;
+      --border: #232f45;
+      --text: #e2e8f0;
+      --muted: #8b9bb4;
+      --dim: #5d6d86;
+      --accent: #38bdf8;
+      --emerald: #10b981;
+      --crimson: #ef4444;
+      --amber: #f59e0b;
+      --blue: #3b82f6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+    .mono { font-family: "IBM Plex Mono", "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    input, textarea {
+      background: var(--surface-deep);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+    }
+    .container { max-width: 1480px; margin: 0 auto; width: 100%; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 15, 23, 0.96);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+    }
+    .topbar-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      white-space: nowrap;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
+    .pill-ok { border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.14); color: #6ee7b7; }
+    .pill-ok .dot { background: var(--emerald); }
+    .pill-warn { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.14); color: #fcd34d; }
+    .pill-warn .dot { background: var(--amber); }
+    .pill-err { border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.14); color: #fca5a5; }
+    .pill-err .dot { background: var(--crimson); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+    }
+    .btn:hover:not(:disabled) { border-color: #364766; background: #1e293d; }
+    .btn-sm { padding: 5px 10px; font-size: 11px; }
+    .btn-green { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+    .btn-amber { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.45); color: #fcd34d; }
+    .btn-red { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .btn-blue { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.45); color: #bae6fd; }
+    main { padding: 14px 20px 32px; display: flex; flex-direction: column; gap: 14px; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .panel-hdr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(24, 32, 48, 0.45);
+    }
+    .panel-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .panel-body { padding: 12px 14px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 11px 13px; }
+    .kpi-lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; margin-top: 4px; color: #f8fafc; }
+    .kpi-sub { font-size: 11px; color: var(--dim); margin-top: 3px; }
+    .two-col { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr); gap: 14px; }
+    @media (max-width: 1020px) { .two-col { grid-template-columns: 1fr; } }
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-deep);
+    }
+    td { padding: 8px 10px; border-bottom: 1px solid #1a2232; font-size: 12px; vertical-align: top; }
+    pre.diff-box {
+      background: #06090e;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      overflow-x: auto;
+      max-height: 320px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .status-msg { padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-deep); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div class="mono" style="width:32px;height:32px;border-radius:6px;border:1px solid var(--border);background:var(--surface-alt);display:grid;place-items:center;font-weight:700;color:var(--accent);">AEE</div>
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:13px;letter-spacing:0.05em;text-transform:uppercase;">ApexQuant Autonomous Software Engineering System</strong>
+            <span id="aee-worker-pill" class="pill mono"><span class="dot"></span><span id="aee-worker-text">STOPPED</span></span>
+            <span id="aee-llm-pill" class="pill mono"><span class="dot"></span><span id="aee-llm-text">LLM: CHECKING</span></span>
+          </div>
+          <div class="mono" style="font-size:11px;color:var(--muted);">
+            ver: <span id="aee-repo-ver">--</span> &bull; branch: <span id="aee-git-branch">--</span> &bull; commit: <span id="aee-git-commit">--</span> &bull; db: <span id="aee-storage">--</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;" class="mono">
+        <input id="api-token-input" type="password" placeholder="Optional API Bearer Token" style="width:165px;padding:5px 8px;font-size:11px;">
+        <a href="/" class="btn btn-sm">Trading Desk</a>
+        <a href="/research" class="btn btn-sm">Research Lab</a>
+        <a href="/agent" class="btn btn-sm">Agent Console</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="aee-feedback" class="status-msg mono" style="display:none;"></div>
+
+    <!-- WORKER CONTROLS & OBJECTIVE -->
+    <section class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Autonomous Worker Controls &amp; Isolation Boundary</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button onclick="workerControl('start')" class="btn btn-green btn-sm mono">START WORKER</button>
+          <button onclick="workerControl('pause')" class="btn btn-amber btn-sm mono">PAUSE</button>
+          <button onclick="workerControl('stop')" class="btn btn-red btn-sm mono">STOP</button>
+          <button onclick="runQuantAudit()" class="btn btn-blue btn-sm mono">RUN QUANT AUDIT</button>
+          <button onclick="triggerCycle()" id="btn-run-cycle" class="btn btn-blue btn-sm mono">RUN ENGINEERING CYCLE</button>
+        </div>
+      </div>
+      <div class="panel-body" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+        <div style="flex:1;min-width:260px;">
+          <input id="aee-objective" type="text" style="width:100%;" value="Inspect repository, identify one genuine defect, patch in isolated worktree, validate tests, and score">
+        </div>
+        <div class="mono" style="font-size:11px;color:var(--muted);">
+          Active Task: <span id="aee-active-task">none</span> &bull; Active Exp: <span id="aee-active-exp">none</span> &bull; Cycles: <span id="aee-cycles">0</span> &bull; Tokens: <span id="aee-tokens">0</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- REAL SCORING & TEST METRICS -->
+    <section class="kpi-grid mono">
+      <div class="kpi-card">
+        <div class="kpi-lbl">Baseline Overall Score</div>
+        <div class="kpi-val" id="kpi-base-score">UNAVAILABLE</div>
+        <div class="kpi-sub">Evidence-based reference</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">Current Score (Delta)</div>
+        <div class="kpi-val" id="kpi-curr-score">UNAVAILABLE</div>
+        <div class="kpi-sub" id="kpi-delta-sub">delta: UNAVAILABLE</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">Engineering Score</div>
+        <div class="kpi-val" id="kpi-eng-score">UNAVAILABLE</div>
+        <div class="kpi-sub" id="kpi-tests-sub">tests: UNAVAILABLE</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">Quantitative Research Score</div>
+        <div class="kpi-val" id="kpi-quant-score">UNAVAILABLE</div>
+        <div class="kpi-sub" id="kpi-confidence-sub">confidence: UNAVAILABLE</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">Experiments (Committed / Rejected)</div>
+        <div class="kpi-val" id="kpi-exp-counts">0 / 0</div>
+        <div class="kpi-sub" id="kpi-approvals-sub">pending approvals: 0</div>
+      </div>
+    </section>
+
+    <div class="two-col">
+      <!-- EXPERIMENTS & CODE DIFFS -->
+      <section class="panel">
+        <div class="panel-hdr">
+          <span class="panel-title">Experiment History &amp; Isolated Diffs</span>
+          <span class="mono" style="font-size:11px;color:var(--muted);">Dedicated branch only; never commits directly to main</span>
+        </div>
+        <div style="max-height:290px;overflow:auto;">
+          <table>
+            <thead>
+              <tr><th>Experiment</th><th>Status</th><th>Tests</th><th>Delta</th><th>Commit / Ref</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="exp-tbody">
+              <tr><td colspan="6" style="color:var(--muted);">No experiments recorded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="panel-body">
+          <div class="mono" style="font-size:11px;color:var(--muted);margin-bottom:6px;" id="diff-title">Select an experiment to inspect exact diff, scorecard, and evidence.</div>
+          <pre id="diff-viewer" class="diff-box mono">No experiment selected.</pre>
+        </div>
+      </section>
+
+      <!-- APPROVAL QUEUE, ROLLBACKS & QUANT AUDIT -->
+      <section style="display:flex;flex-direction:column;gap:14px;">
+        <div class="panel">
+          <div class="panel-hdr">
+            <span class="panel-title">Human Approval Queue (Required Before Main Merge)</span>
+          </div>
+          <div style="max-height:220px;overflow:auto;">
+            <table>
+              <thead><tr><th>Approval</th><th>Commit</th><th>Status</th><th>Decision</th></tr></thead>
+              <tbody id="apr-tbody">
+                <tr><td colspan="4" style="color:var(--muted);">No pending approvals.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hdr">
+            <span class="panel-title">Quantitative Research Agent Audits</span>
+          </div>
+          <div class="panel-body mono" id="quant-audit-box" style="font-size:11px;color:var(--muted);">
+            UNAVAILABLE &mdash; Click RUN QUANT AUDIT to evaluate look-ahead bias, cost sensitivity, and OOS metrics.
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hdr">
+            <span class="panel-title">Scorecard Unavailability &amp; Audit Events</span>
+          </div>
+          <div class="panel-body mono" style="font-size:11px;max-height:210px;overflow:auto;" id="events-box">
+            Loading AEE audit trail...
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    function esc(val) {
+      return String(val ?? "").replace(/[&<>"']/g, c => (
+        {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]
+      ));
+    }
+
+    function authHeaders() {
+      const tok = (document.getElementById("api-token-input").value || localStorage.getItem("apexquant_api_token") || "").trim();
+      const hdr = {"Content-Type": "application/json"};
+      if (tok) hdr["Authorization"] = "Bearer " + tok;
+      return hdr;
+    }
+
+    function showFeedback(msg, isErr) {
+      const el = document.getElementById("aee-feedback");
+      el.style.display = "block";
+      el.style.borderColor = isErr ? "rgba(239,68,68,0.55)" : "rgba(56,189,248,0.45)";
+      el.style.color = isErr ? "#fca5a5" : "#bae6fd";
+      el.textContent = msg;
+    }
+
+    async function apiJson(url, opts) {
+      const res = await fetch(url, opts);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || ("HTTP " + res.status));
+      return data;
+    }
+
+    async function workerControl(action) {
+      try {
+        await apiJson("/api/v1/aee/worker/control", {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify({action})
+        });
+        showFeedback("Worker command applied: " + action.toUpperCase(), false);
+        await refreshAll();
+      } catch (e) {
+        showFeedback("Worker control failed: " + e.message, true);
+      }
+    }
+
+    async function runQuantAudit() {
+      try {
+        showFeedback("Executing QuantResearchAgent reproducible audit...", false);
+        const res = await apiJson("/api/v1/aee/quant-audit/run", {method: "POST", headers: authHeaders()});
+        showFeedback("Quant audit completed: " + res.audit_id, false);
+        await refreshAll();
+      } catch (e) {
+        showFeedback("Quant audit failed: " + e.message, true);
+      }
+    }
+
+    async function triggerCycle() {
+      const btn = document.getElementById("btn-run-cycle");
+      btn.disabled = true;
+      try {
+        showFeedback("Running bounded isolated worktree engineering cycle...", false);
+        const obj = document.getElementById("aee-objective").value;
+        const res = await apiJson("/api/v1/aee/cycles/run", {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify({objective: obj, run_full_tests: false, include_quant_audit: true})
+        });
+        showFeedback("Cycle finished: " + res.experiment_id + " -> " + res.status, res.status !== "COMMITTED");
+        await refreshAll();
+      } catch (e) {
+        showFeedback("Engineering cycle halted: " + e.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function decideApproval(approvalId, decision, mergeMain) {
+      try {
+        await apiJson("/api/v1/aee/approvals/" + encodeURIComponent(approvalId) + "/decide", {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify({decision, reviewer: "human-operator", merge_to_main: mergeMain})
+        });
+        showFeedback("Approval updated: " + approvalId + " -> " + decision, false);
+        await refreshAll();
+      } catch (e) {
+        showFeedback("Approval error: " + e.message, true);
+      }
+    }
+
+    async function triggerRollback(experimentId) {
+      try {
+        const res = await apiJson("/api/v1/aee/rollbacks", {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify({experiment_id: experimentId, reason: "Operator rollback from AEE Console"})
+        });
+        showFeedback("Rollback complete on AEE branch: " + res.rollback.rollback_id, false);
+        await refreshAll();
+      } catch (e) {
+        showFeedback("Rollback failed: " + e.message, true);
+      }
+    }
+
+    async function inspectExperiment(experimentId) {
+      try {
+        const data = await apiJson("/api/v1/aee/experiments/" + encodeURIComponent(experimentId));
+        const exp = data.experiment;
+        document.getElementById("diff-title").textContent =
+          exp.experiment_id + " | " + exp.status + (exp.rejection_reason ? " | REJECTED: " + exp.rejection_reason : "");
+        const lines = [];
+        if (exp.proposal) {
+          lines.push("PROPOSAL: " + exp.proposal.title + " (" + exp.proposal.model_used + ")");
+          lines.push("RATIONALE: " + exp.proposal.explanation);
+        }
+        if (exp.validation && exp.validation.diff_text) {
+          lines.push("\n--- GIT DIFF ---\n" + exp.validation.diff_text);
+        }
+        if (exp.scorecard) {
+          lines.push("\n--- EVIDENCE ---\n" + (exp.scorecard.evidence || []).join("\n"));
+          lines.push("\n--- UNAVAILABLE METRICS ---\n" + (exp.scorecard.unavailable_metrics || []).join(", "));
+        }
+        document.getElementById("diff-viewer").textContent = lines.join("\n") || "No diff text available.";
+      } catch (e) {
+        showFeedback("Failed loading experiment: " + e.message, true);
+      }
+    }
+
+    function fmtScore(v) {
+      return (v === null || v === undefined) ? "UNAVAILABLE" : Number(v).toFixed(2);
+    }
+
+    async function refreshAll() {
+      try {
+        const [st, exps, aprs, auds, evts] = await Promise.all([
+          apiJson("/api/v1/aee/status"),
+          apiJson("/api/v1/aee/experiments?limit=25"),
+          apiJson("/api/v1/aee/approvals?limit=25"),
+          apiJson("/api/v1/aee/quant-audits?limit=5"),
+          apiJson("/api/v1/aee/events?limit=20")
+        ]);
+
+        const wp = document.getElementById("aee-worker-pill");
+        wp.className = "pill mono " + (st.worker_status === "RUNNING" ? "pill-ok" : (st.worker_status === "PAUSED" ? "pill-warn" : "pill-err"));
+        document.getElementById("aee-worker-text").textContent = "WORKER: " + st.worker_status;
+
+        const lp = document.getElementById("aee-llm-pill");
+        lp.className = "pill mono " + (st.llm.status === "OPERATIONAL" ? "pill-ok" : (st.llm.available ? "pill-warn" : "pill-err"));
+        document.getElementById("aee-llm-text").textContent = "LLM: " + st.llm.status + " (" + st.llm.model + ")";
+
+        document.getElementById("aee-repo-ver").textContent = st.repository_version;
+        document.getElementById("aee-git-branch").textContent = st.git.aee_branch;
+        document.getElementById("aee-git-commit").textContent = String(st.git.aee_commit || "").slice(0, 8);
+        document.getElementById("aee-storage").textContent = st.storage_backend;
+        document.getElementById("aee-active-task").textContent = st.active_task_id || "none";
+        document.getElementById("aee-active-exp").textContent = st.active_experiment_id || "none";
+        document.getElementById("aee-cycles").textContent = st.cycle_count;
+        document.getElementById("aee-tokens").textContent = st.tokens_used_total;
+
+        document.getElementById("kpi-base-score").textContent = fmtScore(st.scores.baseline_score);
+        document.getElementById("kpi-curr-score").textContent = fmtScore(st.scores.current_score);
+        document.getElementById("kpi-delta-sub").textContent = "delta: " + (st.scores.delta === null ? "UNAVAILABLE" : (st.scores.delta >= 0 ? "+" : "") + st.scores.delta);
+        document.getElementById("kpi-eng-score").textContent = fmtScore(st.scores.engineering_score);
+        document.getElementById("kpi-tests-sub").textContent = st.tests.passed === null ? "tests: UNAVAILABLE" : ("passed=" + st.tests.passed + " failed=" + st.tests.failed);
+        document.getElementById("kpi-quant-score").textContent = fmtScore(st.scores.quantitative_research_score);
+        document.getElementById("kpi-confidence-sub").textContent = "confidence: " + (st.scores.confidence === null ? "UNAVAILABLE" : st.scores.confidence);
+        document.getElementById("kpi-exp-counts").textContent = st.counts.experiments_committed + " / " + st.counts.experiments_rejected;
+        document.getElementById("kpi-approvals-sub").textContent = "pending approvals: " + st.counts.approvals_pending;
+
+        const expBody = document.getElementById("exp-tbody");
+        if (!exps.experiments.length) {
+          expBody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);">No experiments recorded yet.</td></tr>';
+        } else {
+          expBody.innerHTML = exps.experiments.map(e => {
+            const tp = e.validation && e.validation.tests_candidate ? (e.validation.tests_candidate.passed + "/" + e.validation.tests_candidate.failed + "f") : "UNAVAILABLE";
+            const dlt = e.scorecard && e.scorecard.delta !== null ? e.scorecard.delta : "N/A";
+            const sha = e.candidate_commit ? e.candidate_commit.slice(0, 8) : "--";
+            const rbkBtn = e.candidate_commit ? (' <button onclick="triggerRollback(\'' + esc(e.experiment_id) + '\')" class="btn btn-amber btn-sm">Rollback</button>') : "";
+            return '<tr>' +
+              '<td class="mono">' + esc(e.experiment_id) + '</td>' +
+              '<td class="mono">' + esc(e.status) + '</td>' +
+              '<td class="mono">' + esc(tp) + '</td>' +
+              '<td class="mono">' + esc(dlt) + '</td>' +
+              '<td class="mono">' + esc(sha) + '</td>' +
+              '<td><button onclick="inspectExperiment(\'' + esc(e.experiment_id) + '\')" class="btn btn-sm">Diff</button>' + rbkBtn + '</td>' +
+              '</tr>';
+          }).join("");
+        }
+
+        const aprBody = document.getElementById("apr-tbody");
+        if (!aprs.approvals.length) {
+          aprBody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);">No approval items queued yet.</td></tr>';
+        } else {
+          aprBody.innerHTML = aprs.approvals.map(a => {
+            const btns = a.status === "PENDING_HUMAN_REVIEW"
+              ? ('<button onclick="decideApproval(\'' + esc(a.approval_id) + '\', \'APPROVE\', false)" class="btn btn-green btn-sm">Approve</button> ' +
+                 '<button onclick="decideApproval(\'' + esc(a.approval_id) + '\', \'REJECT\', false)" class="btn btn-red btn-sm">Reject</button>')
+              : esc(a.reviewer || "--");
+            return '<tr><td class="mono">' + esc(a.approval_id) + '</td><td class="mono">' + esc(a.commit_sha.slice(0, 8)) + '</td><td class="mono">' + esc(a.status) + '</td><td>' + btns + '</td></tr>';
+          }).join("");
+        }
+
+        const qBox = document.getElementById("quant-audit-box");
+        if (!auds.audits.length) {
+          qBox.textContent = "UNAVAILABLE — Click RUN QUANT AUDIT to inspect modules.";
+        } else {
+          const a = auds.audits[0];
+          const oos = a.oos_validation_summary || {};
+          qBox.innerHTML =
+            '<div>Audit: <strong>' + esc(a.audit_id) + '</strong> &bull; Modules: ' + esc(a.modules_scanned.length) + ' &bull; Findings: ' + esc(a.findings.length) + '</div>' +
+            '<div>OOS ROC-AUC: ' + esc(oos.roc_auc ?? "UNAVAILABLE") + ' vs Baseline ' + esc(oos.baseline_roc_auc ?? "UNAVAILABLE") + ' &bull; Auto-Activation: <strong>FALSE (LOCKED)</strong></div>' +
+            '<div style="color:var(--dim);margin-top:4px;">SHA-256: ' + esc(a.report_sha256.slice(0, 24)) + '...</div>';
+        }
+
+        const evBox = document.getElementById("events-box");
+        const lines = [];
+        if (st.scores.unavailable_metrics && st.scores.unavailable_metrics.length) {
+          lines.push('<div style="color:#fcd34d;margin-bottom:6px;">UNAVAILABLE METRICS: ' + esc(st.scores.unavailable_metrics.join(", ")) + '</div>');
+        }
+        for (const ev of (evts.events || [])) {
+          lines.push('<div>[' + esc(ev.level) + '] ' + esc(ev.category) + ': ' + esc(ev.message) + '</div>');
+        }
+        evBox.innerHTML = lines.join("") || "No audit events recorded.";
+      } catch (e) {
+        showFeedback("Refresh error: " + e.message, true);
+      }
+    }
+
+    document.getElementById("api-token-input").value = localStorage.getItem("apexquant_api_token") || "";
+    document.getElementById("api-token-input").addEventListener("change", e => {
+      localStorage.setItem("apexquant_api_token", e.target.value.trim());
+    });
+    refreshAll();
+    setInterval(refreshAll, 5000);
+  </script>
+</body>
+</html>
