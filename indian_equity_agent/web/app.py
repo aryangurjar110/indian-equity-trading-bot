@@ -532,7 +532,7 @@ def get_status():
 @app.get("/api/debug-status")
 def debug_status():
     """Diagnostic endpoint to inspect individual status pipeline steps safely."""
-    steps = {}
+    steps: dict[str, Any] = {}
     try:
         steps["1_start"] = "ok"
         now_ist = IndianMarketCalendar.now_ist()
