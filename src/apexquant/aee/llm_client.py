@@ -34,7 +34,11 @@ class AEELiveLLMClient:
         client: Any = None,
     ) -> None:
         self._explicit_key = api_key
-        self.model_name = model_name or settings.ai.model_name
+        env_aee_model = os.getenv("AEE_GEMINI_MODEL", "").strip()
+        cfg_model = settings.ai.model_name
+        self.model_name = model_name or env_aee_model or (
+            "gemini-2.5-flash" if cfg_model == "gemini-3.6-flash" else cfg_model
+        )
         self._injected_client = client
         self._client: Any = client
         self._verified_online: Optional[bool] = True if client is not None else None
