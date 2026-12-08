@@ -349,8 +349,8 @@ class AEEWorktreeRunner:
                 )
                 return rep, [], None
 
-            base_env = AEESecurityGuard.build_sandbox_env(base_wt, sandbox_tmp / "base")
-            cand_env = AEESecurityGuard.build_sandbox_env(cand_wt, sandbox_tmp / "cand")
+            base_env = AEESecurityGuard.build_sandbox_env(base_wt, sandbox_tmp / "base", git_bin=self.git_bin)
+            cand_env = AEESecurityGuard.build_sandbox_env(cand_wt, sandbox_tmp / "cand", git_bin=self.git_bin)
 
             # Apply patch in candidate worktree BEFORE running gates
             ok_patch, patch_err, snapshots, diff_text, added, removed = self.apply_proposal_edits(

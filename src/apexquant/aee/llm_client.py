@@ -158,39 +158,53 @@ class AEELiveLLMClient:
                 f"Prompt token estimate ({est_in_tokens}) exceeds cycle budget ({max_tokens_budget})."
             )
 
-        self.total_calls += 1
-        try:
-            from google.genai import types
+        candidates = [self.model_name]
+        for alt in ("gemini-2.5-flash", "gemini-2.5-pro", "gemini-3-flash-preview"):
+            if alt not in candidates and self._injected_client is None:
+                candidates.append(alt)
 
-            cfg = types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                temperature=0.1,
-                response_mime_type="application/json",
-                response_schema=response_schema,
-            )
-            resp = self._client.models.generate_content(
-                model=self.model_name,
-                contents=prompt,
-                config=cfg,
-            )
-            raw_text = (getattr(resp, "text", "") or "").strip()
-            usage = getattr(resp, "usage_metadata", None)
-            tok_total = int(getattr(usage, "total_token_count", 0) or 0) if usage else 0
-            if tok_total <= 0:
-                tok_total = est_in_tokens + max(1, len(raw_text) // 4)
-            self.total_tokens += tok_total
+        last_exc: Optional[Exception] = None
+        for idx, cand_model in enumerate(candidates):
+            self.total_calls += 1
+            try:
+                from google.genai import types
 
-            parsed = _parse_json_model(raw_text, response_schema)
-            self._verified_online = True
-            self.last_error = ""
-            return parsed, tok_total
-        except Exception as exc:
-            self.failed_calls += 1
-            msg = str(exc)
-            # Mark UNAVAILABLE cleanly on auth/network/service errors; parse errors keep error detail
-            self._verified_online = False
-            self.last_error = msg[:500]
-            raise AEELLMUnavailableError(f"Real LLM call failed: {msg}") from exc
+                cfg = types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    temperature=0.1,
+                    response_mime_type="application/json",
+                    response_schema=response_schema,
+                )
+                resp = self._client.models.generate_content(
+                    model=cand_model,
+                    contents=prompt,
+                    config=cfg,
+                )
+                raw_text = (getattr(resp, "text", "") or "").strip()
+                usage = getattr(resp, "usage_metadata", None)
+                tok_total = int(getattr(usage, "total_token_count", 0) or 0) if usage else 0
+                if tok_total <= 0:
+                    tok_total = est_in_tokens + max(1, len(raw_text) // 4)
+                self.total_tokens += tok_total
+
+                parsed = _parse_json_model(raw_text, response_schema)
+                self.model_name = cand_model
+                self._verified_online = True
+                self.last_error = ""
+                return parsed, tok_total
+            except Exception as exc:
+                self.failed_calls += 1
+                last_exc = exc
+                err_txt = str(exc)
+                transient = any(code in err_txt for code in ("503", "429", "UNAVAILABLE", "RemoteProtocolError"))
+                if not transient or idx == len(candidates) - 1:
+                    break
+                time.sleep(1.5)
+
+        msg = str(last_exc) if last_exc else "Unknown LLM error"
+        self._verified_online = False
+        self.last_error = msg[:500]
+        raise AEELLMUnavailableError(f"Real LLM call failed: {msg}") from last_exc
 
 
 def _parse_json_model(raw_text: str, schema: Type[T]) -> T:

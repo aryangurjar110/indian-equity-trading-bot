@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import tempfile
 import threading
@@ -36,12 +37,16 @@ logger = logging.getLogger("apexquant.aee.worker")
 
 
 def resolve_git_binary() -> str:
+    env_override = os.getenv("AEE_GIT_BIN", "").strip()
+    if env_override and Path(env_override).exists():
+        return env_override
     env_git = shutil.which("git")
     if env_git:
         return env_git
-    bundled = Path(settings.project_root) / "mingit" / "cmd" / "git.exe"
-    if bundled.exists():
-        return str(bundled)
+    for base in (Path(settings.project_root), Path(__file__).resolve().parents[3]):
+        bundled = base / "mingit" / "cmd" / "git.exe"
+        if bundled.exists():
+            return str(bundled)
     return "git"
 
 
@@ -70,6 +75,7 @@ class AEEWorkerEngine:
         self.quant_auditor = AEEQuantAuditor(self.repo_root)
 
         self._lock = threading.RLock()
+        self._cycle_lock = threading.Lock()
         self._stop_evt = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
@@ -183,7 +189,7 @@ class AEEWorkerEngine:
         next_periodic_at = time.monotonic() + float(self.budget.cycle_interval_seconds)
         while not self._stop_evt.is_set():
             try:
-                if self.status == WorkerLifecycleState.RUNNING:
+                if self.status == WorkerLifecycleState.RUNNING and self.active_experiment_id is None and not self._cycle_lock.locked():
                     queued = self.store.claim_next_queued_task()
                     if queued is not None:
                         self._execute_task_record(queued)
@@ -258,57 +264,58 @@ class AEEWorkerEngine:
             self._persist_state()
             raise AEELLMUnavailableError(self.llm_client.last_error or "Real LLM credentials unavailable.")
 
-        task = existing_task or self.enqueue_task(task_type="engineering_cycle", objective=objective)
-        task.status = AEETaskStatus.RUNNING
-        task.started_at = task.started_at or datetime.now(timezone.utc)
-        self.store.save_task(task)
+        with self._cycle_lock:
+            task = existing_task or self.enqueue_task(task_type="engineering_cycle", objective=objective)
+            task.status = AEETaskStatus.RUNNING
+            task.started_at = task.started_at or datetime.now(timezone.utc)
+            self.store.save_task(task)
 
-        try:
-            baseline_commit = self.git_manager.ensure_aee_branch("HEAD")
-            inspect_wt = Path(tempfile.mkdtemp(prefix="apex_aee_inspect_"))
-            ok_wt, wt_err = self.worktree_runner.create_isolated_worktree(inspect_wt, baseline_commit, new_branch=None)
-            if not ok_wt:
-                raise RuntimeError(f"Inspection worktree creation failed: {wt_err}")
             try:
-                inspection = self.analyzer.inspect_repository(inspect_wt)
-                proposal = self.analyzer.generate_improvement_proposal(
-                    llm_client=self.llm_client,
-                    inspection=inspection,
-                    target_root=inspect_wt,
-                    budget=self.budget,
-                    rejected_fingerprints=self._rejected_fingerprints,
-                )
-            finally:
-                self.worktree_runner.cleanup_worktree(inspect_wt, None)
-                shutil.rmtree(inspect_wt, ignore_errors=True)
-            self.tokens_used_total += proposal.tokens_used
-        except AEELLMUnavailableError as exc:
-            self.status = WorkerLifecycleState.UNAVAILABLE
-            self.last_error = str(exc)
-            task.status = AEETaskStatus.FAILED
-            task.error = str(exc)
-            task.completed_at = datetime.now(timezone.utc)
-            self.store.save_task(task)
-            self._persist_state()
-            raise
-        except Exception as exc:
-            task.status = AEETaskStatus.FAILED
-            task.error = str(exc)
-            task.completed_at = datetime.now(timezone.utc)
-            self.store.save_task(task)
-            self.consecutive_failures += 1
-            self._check_failure_cutoff()
-            raise
+                baseline_commit = self.git_manager.ensure_aee_branch("HEAD")
+                inspect_wt = Path(tempfile.mkdtemp(prefix="apex_aee_inspect_"))
+                ok_wt, wt_err = self.worktree_runner.create_isolated_worktree(inspect_wt, baseline_commit, new_branch=None)
+                if not ok_wt:
+                    raise RuntimeError(f"Inspection worktree creation failed: {wt_err}")
+                try:
+                    inspection = self.analyzer.inspect_repository(inspect_wt)
+                    proposal = self.analyzer.generate_improvement_proposal(
+                        llm_client=self.llm_client,
+                        inspection=inspection,
+                        target_root=inspect_wt,
+                        budget=self.budget,
+                        rejected_fingerprints=self._rejected_fingerprints,
+                    )
+                finally:
+                    self.worktree_runner.cleanup_worktree(inspect_wt, None)
+                    shutil.rmtree(inspect_wt, ignore_errors=True)
+                self.tokens_used_total += proposal.tokens_used
+            except AEELLMUnavailableError as exc:
+                self.status = WorkerLifecycleState.UNAVAILABLE
+                self.last_error = str(exc)
+                task.status = AEETaskStatus.FAILED
+                task.error = str(exc)
+                task.completed_at = datetime.now(timezone.utc)
+                self.store.save_task(task)
+                self._persist_state()
+                raise
+            except Exception as exc:
+                task.status = AEETaskStatus.FAILED
+                task.error = str(exc)
+                task.completed_at = datetime.now(timezone.utc)
+                self.store.save_task(task)
+                self.consecutive_failures += 1
+                self._check_failure_cutoff()
+                raise
 
-        return self.run_candidate_patch_experiment(
-            proposal=proposal,
-            objective=objective,
-            run_full_tests=run_full_tests,
-            include_quant_audit=include_quant_audit,
-            task=task,
-            dependency_status=inspection.get("dependencies"),
-            baseline_commit=baseline_commit,
-        )
+            return self.run_candidate_patch_experiment(
+                proposal=proposal,
+                objective=objective,
+                run_full_tests=run_full_tests,
+                include_quant_audit=include_quant_audit,
+                task=task,
+                dependency_status=inspection.get("dependencies"),
+                baseline_commit=baseline_commit,
+            )
 
     def run_candidate_patch_experiment(
         self,

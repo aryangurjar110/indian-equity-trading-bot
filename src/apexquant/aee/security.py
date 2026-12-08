@@ -152,7 +152,11 @@ class AEESecurityGuard:
         return True, None
 
     @staticmethod
-    def build_sandbox_env(worktree_root: Path, sandbox_tmp: Path) -> Dict[str, str]:
+    def build_sandbox_env(
+        worktree_root: Path,
+        sandbox_tmp: Path,
+        git_bin: Optional[str] = None,
+    ) -> Dict[str, str]:
         """Constructs an isolated subprocess environment stripped of secrets and production DBs."""
         sandbox_tmp.mkdir(parents=True, exist_ok=True)
         wt_str = str(worktree_root.resolve())
@@ -168,6 +172,8 @@ class AEESecurityGuard:
 
         env["APEXQUANT_PROJECT_ROOT"] = wt_str
         env["PYTHONPATH"] = f"{src_str}{os.pathsep}{wt_str}"
+        if git_bin:
+            env["AEE_GIT_BIN"] = git_bin
         env["RESEARCH_MODE"] = "true"
         env["ALLOW_LIVE_EXECUTION"] = "false"
         env["BROKER_TYPE"] = "paper"
