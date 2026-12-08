@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ApexQuant — Autonomous Agent Command Centre</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #111622;
+      --surface-alt: #161d2d;
+      --surface-deep: #080b11;
+      --border: #1e293b;
+      --border-hi: #2d3d57;
+      --text: #e2e8f0;
+      --muted: #8b9bb4;
+      --dim: #5d6d86;
+      --accent: #38bdf8;
+      --emerald: #10b981;
+      --crimson: #ef4444;
+      --amber: #f59e0b;
+      --blue: #3b82f6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .mono { font-family: "IBM Plex Mono", "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    input, select, textarea {
+      background: var(--surface-deep);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    .container { max-width: 1460px; margin: 0 auto; width: 100%; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 15, 23, 0.96);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+    }
+    .topbar-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
+    .pill-ok { border-color: rgba(16,185,129,0.45); background: rgba(16,185,129,0.12); color: #6ee7b7; }
+    .pill-ok .dot { background: var(--emerald); }
+    .pill-warn { border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.12); color: #fcd34d; }
+    .pill-warn .dot { background: var(--amber); }
+    .pill-err { border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.12); color: #fca5a5; }
+    .pill-err .dot { background: var(--crimson); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 7px 12px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text);
+    }
+    .btn:hover:not(:disabled) { border-color: var(--border-hi); background: #1c2538; }
+    .btn-blue { background: #1d4ed8; border-color: #3b82f6; color: #eff6ff; }
+    .btn-danger { background: #991b1b; border-color: #ef4444; color: #fee2e2; }
+    .btn-sm { padding: 4px 9px; font-size: 11px; }
+
+    main { flex: 1; padding: 16px 20px 30px; }
+    .stack { display: flex; flex-direction: column; gap: 14px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 11px 14px; }
+    .kpi-lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .kpi-val { font-size: 18px; font-weight: 700; margin-top: 3px; }
+
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+    .panel-hdr {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface-deep); border-radius: 8px 8px 0 0;
+    }
+    .panel-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .panel-body { padding: 14px; }
+
+    .workspace { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr); gap: 14px; align-items: start; }
+    @media (max-width: 1080px) { .workspace { grid-template-columns: 1fr; } }
+
+    .tab-bar { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface-deep); border-radius: 8px 8px 0 0; }
+    .tab-btn { padding: 6px 11px; border-radius: 5px; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid transparent; }
+    .tab-btn.active { background: var(--surface-alt); color: #fff; border-color: var(--border-hi); }
+    .hidden { display: none !important; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th { text-align: left; padding: 8px 10px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); border-bottom: 1px solid var(--border); background: var(--surface-deep); }
+    td { padding: 8px 10px; border-bottom: 1px solid #182030; }
+    .table-wrap { overflow-x: auto; max-height: 380px; }
+
+    .stream-box {
+      height: 360px; overflow-y: auto; background: var(--surface-deep); padding: 10px 12px;
+      font-size: 11px; line-height: 1.55; border-radius: 0 0 8px 8px;
+    }
+    .stream-row { padding: 4px 6px; border-bottom: 1px solid rgba(30,41,59,0.5); }
+    .preset-btn {
+      padding: 4px 8px; border-radius: 5px; font-size: 11px; background: var(--surface-alt);
+      border: 1px solid var(--border); color: var(--muted);
+    }
+    .preset-btn:hover { color: var(--text); border-color: var(--border-hi); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div class="mono" style="width:30px;height:30px;border-radius:6px;border:1px solid var(--border-hi);background:var(--surface-alt);display:grid;place-items:center;font-weight:700;color:var(--accent);">AQ</div>
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:13px;letter-spacing:0.04em;text-transform:uppercase;">ApexQuant Autonomous Agent Command Centre</strong>
+            <span id="ag-worker-pill" class="pill mono"><span class="dot"></span><span id="ag-worker-label">WORKER: CHECKING</span></span>
+            <span id="ag-mode-pill" class="pill pill-warn mono">PAPER / RESEARCH SAFETY ON</span>
+          </div>
+          <div class="mono" style="font-size:11px;color:var(--muted);">
+            <span id="ag-worker-id">worker: --</span> &bull; <span id="ag-storage-backend">storage: --</span> &bull; <span id="ag-provider-health">provider: --</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;" class="mono">
+        <input id="api-token-input" type="password" placeholder="Optional API Bearer Token" style="width:170px;padding:5px 8px;font-size:11px;">
+        <a href="/" class="btn btn-sm">Trading Desk</a>
+        <a href="/research" class="btn btn-sm">Research Lab</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container stack">
+
+    <!-- WORKER & SYSTEM STATUS KPIS -->
+    <section class="kpi-grid mono">
+      <div class="kpi-card">
+        <div class="kpi-lbl">Queue Depth</div>
+        <div class="kpi-val" id="kpi-queue">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">Active Tasks</div>
+        <div class="kpi-val" id="kpi-active" style="color:var(--accent);">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">Completed Tasks</div>
+        <div class="kpi-val" id="kpi-completed" style="color:var(--emerald);">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">Failed / Needs Attn</div>
+        <div class="kpi-val" id="kpi-failed" style="color:var(--amber);">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">Verification Pass Rate</div>
+        <div class="kpi-val" id="kpi-ver-rate">--%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">Avg Task Latency</div>
+        <div class="kpi-val" id="kpi-lat">0 ms</div>
+      </div>
+    </section>
+
+    <!-- NATURAL-LANGUAGE AGENT COMMAND INTERFACE -->
+    <section class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Autonomous Objective Dispatch</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button onclick="setPreset('Analyze RELIANCE.NS trend, volatility regime, news catalysts, and run next-open backtest')" class="preset-btn mono">Equity Research</button>
+          <button onclick="setPreset('Scan NSE universe for momentum opportunities and test statistical hypothesis vs baseline')" class="preset-btn mono">Discovery + Hypothesis</button>
+          <button onclick="setPreset('Evaluate portfolio state, test TCS.NS trade risk against RiskEngine, and inspect system diagnostics')" class="preset-btn mono">Risk &amp; Diagnostics</button>
+        </div>
+      </div>
+      <div class="panel-body stack">
+        <div style="display:grid;grid-template-columns:1fr 140px 110px 130px;gap:10px;align-items:end;">
+          <div>
+            <label class="mono" style="font-size:10px;color:var(--muted);display:block;margin-bottom:4px;" for="ag-objective">GOAL / RESEARCH OBJECTIVE (MULTI-STEP AUTONOMOUS PLANNING)</label>
+            <input id="ag-objective" type="text" style="width:100%;" placeholder="e.g. Investigate INFY.NS regime, test hypothesis vs baseline, run backtest, and audit risk...">
+          </div>
+          <div>
+            <label class="mono" style="font-size:10px;color:var(--muted);display:block;margin-bottom:4px;" for="ag-symbol">SYMBOL HINT</label>
+            <input id="ag-symbol" type="text" class="mono" style="width:100%;" placeholder="Optional e.g. TCS">
+          </div>
+          <div>
+            <label class="mono" style="font-size:10px;color:var(--muted);display:block;margin-bottom:4px;" for="ag-source">DATA SOURCE</label>
+            <select id="ag-source" class="mono" style="width:100%;">
+              <option value="live">Live NSE</option>
+              <option value="mock">Synthetic Mock</option>
+            </select>
+          </div>
+          <button onclick="submitObjective()" id="btn-dispatch" class="btn btn-blue mono" style="height:34px;">Launch Agent Task</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- WORKSPACE SPLIT: LEFT = PLAN / RESULT / TOOLS / MEMORY, RIGHT = LIVE SSE EXECUTION STREAM -->
+    <div class="workspace">
+      <section class="panel">
+        <div class="tab-bar mono">
+          <button onclick="switchTab('inspector')" id="tab-btn-inspector" class="tab-btn active">Task Plan &amp; Verified Conclusion</button>
+          <button onclick="switchTab('queue')" id="tab-btn-queue" class="tab-btn">Task Queue (<span id="tab-q-cnt">0</span>)</button>
+          <button onclick="switchTab('tools')" id="tab-btn-tools" class="tab-btn">Tool Registry (<span id="tab-tool-cnt">0</span>)</button>
+          <button onclick="switchTab('memory')" id="tab-btn-memory" class="tab-btn">Memory Store</button>
+        </div>
+
+        <!-- TAB: SELECTED TASK INSPECTOR -->
+        <div id="tab-inspector" class="panel-body stack">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:var(--surface-deep);border:1px solid var(--border);border-radius:6px;" class="mono">
+            <div>
+              <strong id="sel-task-id">No task selected</strong>
+              <span id="sel-task-state" class="pill" style="margin-left:8px;">IDLE</span>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button onclick="controlTask('pause')" id="btn-pause" class="btn btn-sm" disabled>Pause</button>
+              <button onclick="controlTask('resume')" id="btn-resume" class="btn btn-sm" disabled>Resume</button>
+              <button onclick="controlTask('cancel')" id="btn-cancel" class="btn btn-danger btn-sm" disabled>Cancel</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="mono" style="font-size:10px;color:var(--muted);margin-bottom:6px;">DYNAMIC EXECUTION PLAN &amp; STEP STATUS</div>
+            <div class="table-wrap" style="max-height:210px;">
+              <table>
+                <thead>
+                  <tr><th>Step</th><th>Tool</th><th>Purpose</th><th>Status</th><th>Output Summary</th></tr>
+                </thead>
+                <tbody id="plan-tbody">
+                  <tr><td colspan="5" style="text-align:center;color:var(--dim);padding:20px;">Launch or select a task to inspect its execution DAG.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="result-box" style="background:var(--surface-deep);border:1px solid var(--border);border-radius:6px;padding:12px;" class="stack">
+            <div class="mono" style="font-size:10px;color:var(--muted);">VERIFIED EPISTEMIC CONCLUSION &amp; SELF-EVALUATION</div>
+            <div id="res-summary" style="font-size:12px;color:var(--text);">No verified report yet.</div>
+            <div id="res-sections" style="font-size:11px;display:grid;grid-template-columns:1fr 1fr;gap:10px;"></div>
+          </div>
+        </div>
+
+        <!-- TAB: QUEUE -->
+        <div id="tab-queue" class="panel-body hidden">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Task ID</th><th>State</th><th>Objective</th><th>Tools Used</th><th>Action</th></tr></thead>
+              <tbody id="queue-tbody"><tr><td colspan="5" style="text-align:center;color:var(--dim);">No tasks yet.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB: TOOL REGISTRY -->
+        <div id="tab-tools" class="panel-body hidden">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Tool Name</th><th>Category</th><th>Permission</th><th>Timeout</th><th>Calls</th><th>Avg ms</th></tr></thead>
+              <tbody id="tools-tbody"><tr><td colspan="6" style="text-align:center;color:var(--dim);">Loading tools...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB: PERSISTENT MEMORY -->
+        <div id="tab-memory" class="panel-body hidden">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <select id="mem-kind-filter" onchange="loadMemory()" class="mono">
+              <option value="">All Memory Tiers</option>
+              <option value="verified_knowledge">Verified Knowledge</option>
+              <option value="strategy_performance">Strategy Performance</option>
+              <option value="task_history">Task History</option>
+              <option value="working">Working Scratchpad</option>
+            </select>
+            <button onclick="loadMemory()" class="btn btn-sm mono">Refresh Memory</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Tier</th><th>Subject</th><th>Epistemic Status</th><th>Conf</th><th>SHA-256</th><th>Summary</th></tr></thead>
+              <tbody id="memory-tbody"><tr><td colspan="6" style="text-align:center;color:var(--dim);">Loading memory store...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: REAL-TIME SSE / EVENT STREAM TERMINAL -->
+      <section class="panel">
+        <div class="panel-hdr">
+          <span class="panel-title">Live Agent Execution Trace (SSE Stream)</span>
+          <span id="sse-badge" class="pill mono"><span class="dot"></span><span>IDLE</span></span>
+        </div>
+        <div id="event-stream-box" class="stream-box mono">
+          <div style="color:var(--dim);">Select or launch a task to observe live planning summaries, tool calls, verification checks, and retries in real time.</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    function esc(v) {
+      if (v === null || v === undefined) return "";
+      return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+    }
+
+    function authHeaders(extra = {}) {
+      const h = { ...extra };
+      const t = document.getElementById("api-token-input")?.value.trim();
+      if (t) h["Authorization"] = "Bearer " + t;
+      return h;
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, { ...opts, headers: authHeaders(opts.headers || {}) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || ("HTTP " + res.status));
+      return data;
+    }
+
+    let selectedTaskId = null;
+    let activeSse = null;
+
+    function setPreset(text) {
+      const el = document.getElementById("ag-objective");
+      if (el) el.value = text;
+    }
+
+    function switchTab(t) {
+      ["inspector", "queue", "tools", "memory"].forEach(n => {
+        document.getElementById("tab-" + n)?.classList.toggle("hidden", n !== t);
+        document.getElementById("tab-btn-" + n)?.classList.toggle("active", n === t);
+      });
+      if (t === "queue") loadTasks();
+      if (t === "tools") loadTools();
+      if (t === "memory") loadMemory();
+    }
+
+    async function submitObjective() {
+      const obj = (document.getElementById("ag-objective")?.value || "").trim();
+      if (obj.length < 3) return;
+      const btn = document.getElementById("btn-dispatch");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await api("/api/v1/agent/tasks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": "ui-" + Date.now() },
+          body: JSON.stringify({
+            objective: obj,
+            symbol_hint: (document.getElementById("ag-symbol")?.value || "").trim() || null,
+            use_mock: document.getElementById("ag-source")?.value === "mock",
+          }),
+        });
+        selectTask(res.task_id);
+        await refreshAgentStatus();
+        await loadTasks();
+      } catch (err) {
+        alert("Dispatch error: " + err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function selectTask(taskId) {
+      selectedTaskId = taskId;
+      switchTab("inspector");
+      refreshSelectedTask();
+      openSseStream(taskId);
+    }
+
+    function openSseStream(taskId) {
+      if (activeSse) { activeSse.close(); activeSse = null; }
+      const box = document.getElementById("event-stream-box");
+      if (box) box.innerHTML = "";
+      const badge = document.getElementById("sse-badge");
+      if (badge) { badge.className = "pill pill-ok mono"; badge.innerHTML = '<span class="dot"></span><span>STREAMING</span>'; }
+
+      const es = new EventSource("/api/v1/agent/tasks/" + encodeURIComponent(taskId) + "/stream");
+      activeSse = es;
+      const handler = (ev) => {
+        try {
+          const d = JSON.parse(ev.data);
+          appendStreamEvent(d);
+          refreshSelectedTask();
+        } catch (_) {}
+      };
+      ["STATE_CHANGE", "PLAN", "REPLAN", "REASONING_SUMMARY", "TOOL_CALL", "TOOL_RESULT", "VERIFICATION", "RETRY", "WARNING", "ERROR", "CONCLUSION"].forEach(t => {
+        es.addEventListener(t, handler);
+      });
+      es.addEventListener("TASK_DONE", () => {
+        if (badge) { badge.className = "pill mono"; badge.innerHTML = '<span class="dot"></span><span>DONE</span>'; }
+        es.close();
+        refreshSelectedTask();
+        refreshAgentStatus();
+        loadTasks();
+      });
+      es.onerror = () => {
+        if (badge) { badge.className = "pill pill-warn mono"; badge.innerHTML = '<span class="dot"></span><span>POLLING</span>'; }
+        es.close();
+      };
+    }
+
+    function appendStreamEvent(d) {
+      const box = document.getElementById("event-stream-box");
+      if (!box) return;
+      const lvlColor = d.level === "ERROR" ? "#fca5a5" : d.level === "WARNING" ? "#fcd34d" : d.level === "SUCCESS" ? "#6ee7b7" : "#e2e8f0";
+      const row = document.createElement("div");
+      row.className = "stream-row";
+      row.innerHTML = `<span style="color:var(--dim);">#${esc(d.seq)}</span> <span style="color:var(--accent);font-weight:700;">[${esc(d.event_type)}]</span> <span style="color:${lvlColor};">${esc(d.summary)}</span>`;
+      box.appendChild(row);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function refreshSelectedTask() {
+      if (!selectedTaskId) return;
+      try {
+        const res = await api("/api/v1/agent/tasks/" + encodeURIComponent(selectedTaskId));
+        const t = res.task;
+        document.getElementById("sel-task-id").textContent = t.task_id + " (" + (t.symbol_hint || "Auto") + ")";
+        const stEl = document.getElementById("sel-task-state");
+        stEl.textContent = t.state;
+        stEl.className = "pill mono " + (t.state === "COMPLETED" ? "pill-ok" : (t.state === "FAILED" ? "pill-err" : "pill-warn"));
+
+        const isDone = ["COMPLETED", "FAILED", "CANCELLED"].includes(t.state);
+        document.getElementById("btn-pause").disabled = isDone || t.state === "PAUSED";
+        document.getElementById("btn-resume").disabled = !["PAUSED", "NEEDS_ATTENTION"].includes(t.state);
+        document.getElementById("btn-cancel").disabled = isDone;
+
+        const planBody = document.getElementById("plan-tbody");
+        const steps = t.plan?.steps || [];
+        planBody.innerHTML = steps.length
+          ? steps.map(s => `<tr class="mono"><td>${esc(s.step_id)}</td><td>${esc(s.tool_name)}</td><td style="white-space:normal;">${esc(s.purpose)}</td><td><strong>${esc(s.status)}</strong></td><td style="white-space:normal;">${esc(s.output_summary || s.error || "--")}</td></tr>`).join("")
+          : '<tr><td colspan="5" style="text-align:center;color:var(--dim);">Waiting for planner...</td></tr>';
+
+        const r = t.result || {};
+        document.getElementById("res-summary").textContent = r.executive_summary || t.error || "Task in progress...";
+        const sec = document.getElementById("res-sections");
+        if (sec) {
+          const listHtml = (title, items) => `<div><strong style="color:var(--accent);">${esc(title)}</strong><ul style="margin-left:14px;margin-top:4px;color:var(--muted);">${(items || []).map(x => `<li>${esc(x)}</li>`).join("") || "<li>None</li>"}</ul></div>`;
+          sec.innerHTML = listHtml("Observed Facts", r.observed_facts)
+            + listHtml("Model & Simulation Estimates", r.model_estimates)
+            + listHtml("Statistical Associations", r.statistical_associations)
+            + listHtml("Contradicting Evidence & Limitations", [...(r.contradicting_evidence || []), ...(r.limitations || [])]);
+        }
+      } catch (err) {
+        console.warn("Task inspect err:", err);
+      }
+    }
+
+    async function controlTask(action) {
+      if (!selectedTaskId) return;
+      try {
+        await api("/api/v1/agent/tasks/" + encodeURIComponent(selectedTaskId) + "/" + action, { method: "POST" });
+        await refreshSelectedTask();
+        await loadTasks();
+      } catch (err) {
+        console.warn("Control err:", err);
+      }
+    }
+
+    async function refreshAgentStatus() {
+      try {
+        const [st, hlth, met] = await Promise.all([
+          api("/api/v1/agent/status"),
+          api("/api/v1/agent/health"),
+          api("/api/v1/agent/metrics"),
+        ]);
+        const pill = document.getElementById("ag-worker-pill");
+        if (pill) pill.className = "pill mono " + (st.online ? "pill-ok" : "pill-err");
+        document.getElementById("ag-worker-label").textContent = st.online ? "WORKER: ONLINE" : "WORKER: OFFLINE";
+        document.getElementById("ag-worker-id").textContent = "worker: " + (st.worker_id || "--");
+        document.getElementById("ag-storage-backend").textContent = "storage: " + (hlth.storage_backend || "--");
+        const gem = hlth.providers?.gemini || {};
+        document.getElementById("ag-provider-health").textContent = "llm: " + (gem.available ? ("gemini (" + gem.model + ")") : "deterministic_fallback");
+
+        const c = st.counts_by_state || {};
+        document.getElementById("kpi-queue").textContent = String(st.queue_depth || 0);
+        document.getElementById("kpi-active").textContent = String(st.active_tasks || 0);
+        document.getElementById("kpi-completed").textContent = String(c.COMPLETED || 0);
+        document.getElementById("kpi-failed").textContent = String((c.FAILED || 0) + (c.NEEDS_ATTENTION || 0));
+        document.getElementById("kpi-ver-rate").textContent = Number(met.verification_pass_rate_pct || 0).toFixed(1) + "%";
+        document.getElementById("kpi-lat").textContent = Number(met.avg_task_latency_ms || 0).toFixed(0) + " ms";
+      } catch (err) {
+        console.warn("Agent status poll warning:", err);
+      }
+    }
+
+    async function loadTasks() {
+      try {
+        const res = await api("/api/v1/agent/tasks?limit=30");
+        const rows = res.tasks || [];
+        document.getElementById("tab-q-cnt").textContent = String(rows.length);
+        document.getElementById("queue-tbody").innerHTML = rows.length
+          ? rows.map(t => `<tr class="mono"><td>${esc(t.task_id)}</td><td><strong>${esc(t.state)}</strong></td><td style="white-space:normal;">${esc(t.objective)}</td><td>${esc(t.tool_calls_used)}</td><td><button onclick="selectTask('${esc(t.task_id)}')" class="btn btn-sm">Inspect</button></td></tr>`).join("")
+          : '<tr><td colspan="5" style="text-align:center;color:var(--dim);">No tasks recorded yet.</td></tr>';
+        if (!selectedTaskId && rows.length) selectTask(rows[0].task_id);
+      } catch (_) {}
+    }
+
+    async function loadTools() {
+      try {
+        const res = await api("/api/v1/agent/tools");
+        const rows = res.tools || [];
+        document.getElementById("tab-tool-cnt").textContent = String(rows.length);
+        document.getElementById("tools-tbody").innerHTML = rows.map(t => `<tr class="mono"><td><strong>${esc(t.name)}</strong></td><td>${esc(t.category)}</td><td>${esc(t.permission)}</td><td>${esc(t.timeout_seconds)}s</td><td>${esc(t.calls_total)}</td><td>${Number(t.avg_latency_ms || 0).toFixed(1)}</td></tr>`).join("");
+      } catch (_) {}
+    }
+
+    async function loadMemory() {
+      try {
+        const k = document.getElementById("mem-kind-filter")?.value || "";
+        const res = await api("/api/v1/agent/memory" + (k ? ("?kind=" + encodeURIComponent(k)) : ""));
+        const rows = res.entries || [];
+        document.getElementById("memory-tbody").innerHTML = rows.length
+          ? rows.map(m => `<tr class="mono"><td>${esc(m.kind)}</td><td>${esc(m.subject)}</td><td>${esc(m.epistemic_status)}</td><td>${Number(m.confidence).toFixed(2)}</td><td>${m.integrity_verified ? "OK" : "TAMPER"}</td><td style="white-space:normal;max-width:300px;">${esc(JSON.stringify(m.content).slice(0, 140))}</td></tr>`).join("")
+          : '<tr><td colspan="6" style="text-align:center;color:var(--dim);">No persisted memory entries.</td></tr>';
+      } catch (_) {}
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      refreshAgentStatus();
+      loadTasks();
+      loadTools();
+      setInterval(() => { refreshAgentStatus(); refreshSelectedTask(); }, 5000);
+    });
+  </script>
+</body>
+</html>

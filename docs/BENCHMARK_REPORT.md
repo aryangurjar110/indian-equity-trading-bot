@@ -65,3 +65,17 @@ Dataset: `50,000` deterministic synthetic bar rows (`10` symbols x `5,000` daily
 - **Calibration:** `Brier Score = 0.2445`, `Log Loss = 0.6822`, `ECE = 0.0052`
 
 **Scientific Caveat:** Negative or marginal OOS results on synthetic geometric random walks are expected and logged identically alongside any positive synthetic benchmarks; complexity never overrides empirical evidence.
+
+---
+
+## 4. Autonomous Intelligence Engine Before/After Comparison ([`benchmarks/benchmark_agent_suite.py`](../benchmarks/benchmark_agent_suite.py))
+
+Measured directly on local SQLite WAL + offline heuristic fallback (`TSK_20261208_160209_215d15` & batch run):
+
+| Dimension | Legacy 1-Shot (`GeminiMarketAnalyst`) | Upgraded `apexquant.agent` Orchestrator | Measured Metric |
+| :--- | :--- | :--- | :--- |
+| **Autonomy & Planning** | Single static prompt -> `HOLD` fallback (`0.00004s`) | Dynamic multi-step plan decomposition + 6 tool steps + verification | `6 steps planned / 6 executed`, `7.0384s` end-to-end |
+| **Tool Execution & Verification** | Unbound raw class calls; no post-check | 16 typed Pydantic tools + `SelfEvaluatorVerifier` epistemic check | `verification_passed = True`, separate observed vs simulated claims |
+| **Durable Crash Recovery** | In-memory asyncio loop only | Persistent `agent_tasks` + `agent_task_events` SQLite WAL recovery | `5` interrupted `RUNNING` tasks recovered in `0.13919s` |
+| **Worker Queue Throughput** | Serial synchronous handlers | Bounded `ThreadPoolExecutor` queue consumer + SSE streaming | `8` multi-step tasks processed in `4.5178s` (`1.77 tasks/s`) |
+| **Memory & Security** | Unversioned JSON stats only | 5-tier SHA-256 memory + `AgentPolicyGuard` injection defense | Tamper detection + OOS baseline promotion gate |

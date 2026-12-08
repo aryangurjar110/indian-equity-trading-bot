@@ -35,5 +35,25 @@ ApexQuant V2 introduces a decoupled domain architecture under [`src/apexquant/`]
 2. **Survivorship & Corporate Action Integrity (`src/apexquant/market/`)**: Supports split/bonus/dividend historical backward price adjustments, portfolio cash dividend & split execution on ex-dates, and point-in-time listing/delisting universe queries (`PointInTimeUniverse`).
 3. **Honest Storage Dialect (`src/apexquant/data/storage/`)**: `MetadataStore` supports true PostgreSQL dialect SQL via `psycopg` alongside local SQLite, and transparently transitions to `sqlite_fallback` (recording `backend_fallback_reason`) if PostgreSQL is unreachable instead of misreporting its backend.
 4. **Tamper-Evident Model Artifacts (`src/apexquant/models/persistence.py`)**: Serializes fitted weights, scaler parameters, decision stumps, and Platt calibrators to deterministic JSON protected by SHA-256 checksums (`zero pickle deserialization`).
-5. **Security & Rate Limiting (`src/apexquant/api/security.py`)**: Constant-time `hmac.compare_digest` Bearer auth protects all state-mutating/compute `POST` routes across both `/api/trader/*` and `/api/research/*`; sliding-window `RateLimitMiddleware` enforces per-client request budgets; `frontend/workstation.html` escapes all dynamic values via `esc()`.
-6. **Fail-Closed Non-Live Posture**: `RESEARCH_MODE=true` and `ALLOW_LIVE_EXECUTION=false` lock out real-money brokerage execution at app lifespan, `AutonomousTraderService`, and `RiskEngine` (`ResearchExecutionGuardRule`).
+5. **Security & Rate Limiting (`src/apexquant/api/security.py`, `credentials.py`)**: Constant-time `hmac.compare_digest` Bearer auth protects all state-mutating/compute `POST` routes across `/api/trader/*`, `/api/broker/groww/*`, `/api/research/*`, and `/api/v1/agent/*`; sliding-window `RateLimitMiddleware` + `X-Request-ID` headers; Fernet encrypted credential vault; `frontend/` interfaces escape dynamic output via `esc()`.
+6. **Fail-Closed Non-Live Posture**: `RESEARCH_MODE=true` and `ALLOW_LIVE_EXECUTION=false` lock out real-money brokerage execution at app lifespan, `AutonomousTraderService`, `AgentPolicyGuard`, and `RiskEngine` (`ResearchExecutionGuardRule`).
+
+## 3. Autonomous AI Intelligence Architecture (`src/apexquant/agent/`)
+
+```text
+  UI (/agent, /)  -->  /api/v1/agent/* (REST + SSE + Idempotency + Auth)
+                             |
+                             v
+           AgentBackgroundWorker (SQLite WAL / PostgreSQL queue)
+             |- Startup crash recovery (PLANNING/RUNNING/VERIFYING -> RETRYING/NEEDS_ATTENTION)
+             |- ThreadPoolExecutor bounded concurrency + exponential backoff retries
+                             |
+                             v
+                     AgentOrchestrator
+        +------------+-------+------------+------------+
+        v            v                    v            v
+  DynamicPlanner  ToolRegistry (16)  SelfEvaluator  AgentMemoryStore (5 tiers)
+  (Gemini w/      (Pydantic I/O,     (Epistemic     (Working, TaskHistory,
+   CircuitBreaker  PolicyGuard,       Separation &   UserConfig, VerifiedKnowledge,
+   -> Heuristic)   Timeouts/Budgets)  Completeness)  StrategyPerf + SHA-256)
+```

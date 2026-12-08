@@ -420,6 +420,7 @@
         <input id="api-token-input" type="password" placeholder="API Bearer Token (optional)" class="mono" style="width:165px;padding:5px 8px;font-size:11px;">
 
         <button onclick="openKillSwitchModal()" id="ks-btn" class="btn btn-danger btn-sm mono">KILL SWITCH</button>
+        <a href="/agent" id="hdr-agent-link" class="btn btn-blue btn-sm mono">Agent Console</a>
         <a href="/research" class="btn btn-sm mono">Research Lab &rarr;</a>
       </div>
     </div>
@@ -432,6 +433,19 @@
       <span id="status-banner-msg"></span>
       <button onclick="scrollToGrowwPanel()" class="btn btn-sm" id="status-banner-cta">Configure Groww API</button>
     </div>
+
+    <!-- AUTONOMOUS AGENT INTELLIGENCE BAR -->
+    <section class="panel" style="padding:10px 14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span id="td-agent-pill" class="pill mono"><span class="pill-dot"></span><span id="td-agent-lbl">AGENT WORKER: SYNCING</span></span>
+        <span id="td-agent-last" class="mono" style="font-size:11px;color:var(--muted);">Queue: 0 &bull; Active: 0</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex:1;max-width:640px;">
+        <input id="td-agent-goal" type="text" placeholder="Dispatch autonomous agent goal (e.g. Analyze RELIANCE regime, news & risk)..." style="flex:1;padding:6px 10px;">
+        <button onclick="dispatchQuickAgentGoal()" class="btn btn-blue btn-sm mono">Run Agent Goal</button>
+        <a href="/agent" class="btn btn-sm mono">Inspect Trace &rarr;</a>
+      </div>
+    </section>
 
     <!-- AUTONOMOUS EXECUTION COMMAND DECK -->
     <section class="panel">
@@ -1722,13 +1736,43 @@
       }
     }
 
+    async function updateAgentBar() {
+      try {
+        const st = await apiFetch("/api/v1/agent/status");
+        const pill = document.getElementById("td-agent-pill");
+        if (pill) pill.className = "pill mono " + (st.online ? "pill-live" : "pill-warn");
+        setElText("td-agent-lbl", st.online ? "AGENT WORKER: ONLINE" : "AGENT WORKER: STANDBY");
+        setElText("td-agent-last", "Queue: " + (st.queue_depth || 0) + " | Active: " + (st.active_tasks || 0) + " | Done: " + ((st.counts_by_state && st.counts_by_state.COMPLETED) || 0));
+      } catch (_) {}
+    }
+
+    async function dispatchQuickAgentGoal() {
+      const inp = document.getElementById("td-agent-goal");
+      const goal = (inp?.value || "").trim();
+      if (goal.length < 3) { toast("Enter an objective for the autonomous agent.", "warn"); return; }
+      try {
+        const res = await apiFetch("/api/v1/agent/tasks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ objective: goal, use_mock: false }),
+        });
+        if (inp) inp.value = "";
+        toast("Queued autonomous task " + res.task_id + " (open Agent Console for live SSE trace).", "ok");
+        updateAgentBar();
+      } catch (err) {
+        toast("Agent dispatch failed: " + err.message, "err");
+      }
+    }
+
     function initDashboard() {
       updateStatus();
+      updateAgentBar();
       updateLogStream();
       loadMarketQuotes();
       loadOrders();
       loadRiskConfig();
       setInterval(updateStatus, 5000);
+      setInterval(updateAgentBar, 6000);
       setInterval(updateLogStream, 3500);
       setInterval(loadMarketQuotes, 20000);
     }

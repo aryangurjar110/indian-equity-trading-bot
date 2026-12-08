@@ -20,7 +20,7 @@ ApexQuant V2 pairs a clean `src/apexquant/` research package with backward-compa
 | **Model Laboratory** | [`src/apexquant/models/`](src/apexquant/models/), [`indian_equity_agent/models/`](indian_equity_agent/models/) | Baselines (`MajorityClass`, `HistoricalMean`), Ridge, L2 Logistic, pure-NumPy & `scikit-learn` HistGBM models, Platt calibration, PSI/KS drift, 1D partial dependence, tamper-evident SHA-256 JSON weight persistence |
 | **Event & Vectorized Simulation** | [`src/apexquant/backtesting/`](src/apexquant/backtesting/), [`indian_equity_agent/backtest/`](indian_equity_agent/backtest/) | Multi-asset `EventClock` + `MultiAssetPortfolioLedger` (cash dividends & split accounting), NSE/Groww statutory fees, `VectorizedPortfolioEngine` matrix sweeps, purged walk-forward splits |
 | **Deterministic Risk & Safeguards** | [`indian_equity_agent/risk/`](indian_equity_agent/risk/) | 12 non-bypassable rules including `ResearchExecutionGuardRule`, `DataFreshnessRule`, and fail-safe persistent `KillSwitch` |
-| **API Security, Trading Desk & Workstation UI** | [`src/apexquant/api/`](src/apexquant/api/), [`frontend/trading_dashboard.html`](frontend/trading_dashboard.html), [`frontend/workstation.html`](frontend/workstation.html) | Fernet-encrypted Groww credential vault, official Groww Connect/Disconnect/Sync (`PAPER` default until Live is explicitly enabled & verified), `START/STOP` autonomous trading controls, configurable risk limits, Bearer auth, `RateLimitMiddleware`, and `/research` 12-section workstation |
+| **API Security, Trading Desk, Agent & Workstation UIs** | [`src/apexquant/agent/`](src/apexquant/agent/), [`src/apexquant/api/`](src/apexquant/api/), [`frontend/`](frontend/) | **Autonomous AI Orchestrator** (`DynamicPlanner`, 16-tool `ToolRegistry`, `SelfEvaluatorVerifier`, 5-tier SHA-256 memory, durable SQLite/Postgres worker & crash recovery, `/api/v1/agent/*` REST + SSE, `/agent` Command Centre), plus Fernet Groww credential vault, Trading Desk (`/`), Bearer auth, and `/research` workstation |
 
 ---
 
@@ -50,14 +50,17 @@ Or via Docker Compose:
 ```bash
 docker compose up --build
 ```
-Endpoints:
-- **12-Section Research Workstation**: `http://127.0.0.1:8000/` and `http://127.0.0.1:8000/research`
-- **Legacy Simulation View**: `http://127.0.0.1:8000/terminal`
-- **OpenAPI Schema**: `http://127.0.0.1:8000/docs`
+Endpoints & Services:
+- **Trading Desk & Groww Console**: `http://127.0.0.1:8000/` (and `/terminal`)
+- **Autonomous Agent Command Centre**: `http://127.0.0.1:8000/agent`
+- **12-Section Research Workstation**: `http://127.0.0.1:8000/research`
+- **OpenAPI Schema & Agent V1 API**: `http://127.0.0.1:8000/docs` and `/api/v1/agent/*`
+- **Standalone Agent Worker Process**: `PYTHONPATH=src python -m apexquant.agent.worker`
 
 ### 4. Run Reproducible Research, Benchmarks & Verification Suite
 ```bash
 python benchmarks/benchmark_suite.py
+python benchmarks/benchmark_agent_suite.py
 python scripts/run_reproducible_study.py
 pytest tests indian_equity_agent/tests -v --cov=src/apexquant --cov=indian_equity_agent
 ```

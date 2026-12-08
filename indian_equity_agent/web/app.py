@@ -14,15 +14,17 @@ from __future__ import annotations
 import logging
 import os
 import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
+from apexquant.agent import agent_v1_router, configure_agent_runtime, get_agent_worker
 from apexquant.api.credentials import EncryptedCredentialVault
 from apexquant.api.security import RateLimitMiddleware
 from apexquant.api.security import verify_api_access as _verify_api_access
@@ -105,11 +107,23 @@ trader_service = AutonomousTraderService(
 )
 
 
+configure_agent_runtime(
+    lambda: {
+        "shared_broker": shared_broker,
+        "risk_engine": shared_risk_engine,
+        "kill_switch": shared_kill_switch,
+        "trader_service": trader_service,
+    }
+)
+
+
 @asynccontextmanager
 async def lifespan(app_instance: FastAPI):
     logger.info(
         f"Initializing ApexQuant Research & Trading Workstation (research_mode={settings.research.research_mode}, broker={_effective_broker_type})..."
     )
+    agent_worker = get_agent_worker()
+    agent_worker.start()
     if (
         not settings.research.research_mode
         and settings.research.allow_live_execution
@@ -122,12 +136,23 @@ async def lifespan(app_instance: FastAPI):
         trader_service.current_state = "STOPPED"
         trader_service._save_persistent_state()
     yield
-    logger.info("Server shutting down, saving persistent state...")
+    logger.info("Server shutting down, stopping agent worker and saving persistent state...")
+    agent_worker.stop(timeout_seconds=3.0)
     trader_service._save_persistent_state()
 
 
-app = FastAPI(title="ApexQuant Quantitative Research & Simulation Workstation", version="3.0.0", lifespan=lifespan)
+app = FastAPI(title="ApexQuant Autonomous Intelligence, Research & Trading Platform", version="3.1.0", lifespan=lifespan)
 app.include_router(research_router)
+app.include_router(agent_v1_router)
+
+
+@app.middleware("http")
+async def attach_request_id(request: Request, call_next):
+    req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = req_id
+    return response
+
 
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
@@ -135,7 +160,7 @@ app.add_middleware(
     allow_origins=settings.security.allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
 )
 
 
@@ -1109,6 +1134,7 @@ def research_workstation_html():
 
 
 _TRADING_DASHBOARD_PATH = settings.project_root / "frontend" / "trading_dashboard.html"
+_AGENT_CONSOLE_PATH = settings.project_root / "frontend" / "agent_console.html"
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -1117,4 +1143,12 @@ def trading_dashboard_html():
     """Professional institutional trading dashboard with Groww API sync and risk console."""
     if _TRADING_DASHBOARD_PATH.exists():
         return _TRADING_DASHBOARD_PATH.read_text(encoding="utf-8")
+    return RESEARCH_WORKSTATION_HTML
+
+
+@app.get("/agent", response_class=HTMLResponse)
+def agent_console_html():
+    """Autonomous AI Research & Execution-Intelligence Command Centre."""
+    if _AGENT_CONSOLE_PATH.exists():
+        return _AGENT_CONSOLE_PATH.read_text(encoding="utf-8")
     return RESEARCH_WORKSTATION_HTML
