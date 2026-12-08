@@ -9,6 +9,8 @@ logs/
 data/kill_switch_state.json
 data/*.tmp
 data/research_metadata.db
+data/aee_history.db*
+data/*.db*
 data/datasets/
 data/models/
 data/.vault.key

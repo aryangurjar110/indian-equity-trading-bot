@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import subprocess
 import sys
@@ -34,7 +35,8 @@ from apexquant.aee.contracts import (
 from apexquant.aee.llm_client import AEELiveLLMClient
 from apexquant.aee.storage import AEEPersistenceStore
 from apexquant.aee.worker import AEEWorkerEngine, resolve_git_binary
-from indian_equity_agent.web import app as web_app
+
+web_app = importlib.import_module("indian_equity_agent.web.app")
 
 
 def _git(*args: str) -> str:
@@ -153,6 +155,7 @@ def main() -> int:
         task_id="AEET_DEMO_RESTART_QUANT",
         task_type="quant_audit",
         status=AEETaskStatus.RUNNING,
+        priority=10,
         objective="Quant audit interrupted before simulated worker restart",
     )
     store.save_task(interrupted)
