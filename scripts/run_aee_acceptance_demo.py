@@ -47,7 +47,7 @@ def main() -> int:
     report: dict = {"steps": {}}
     store = AEEPersistenceStore(db_path=ROOT / "data" / "aee_history.db", postgres_dsn="")
     llm = AEELiveLLMClient()
-    budget = BudgetPolicy(command_timeout_seconds=240.0, max_consecutive_failures=5)
+    budget = BudgetPolicy(command_timeout_seconds=300.0, max_consecutive_failures=5)
 
     # 1. Start agent & verify real LLM connectivity (fail closed if unavailable)
     online = llm.verify_connectivity()

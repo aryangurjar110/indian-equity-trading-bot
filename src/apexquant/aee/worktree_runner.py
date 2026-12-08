@@ -102,7 +102,9 @@ class AEEWorktreeRunner:
             if after_text == before_text:
                 return False, f"Patch produced zero content change in '{rel}'.", [], "", 0, 0
 
-            ok_ast, err_ast = AEESecurityGuard.validate_patched_python_source(rel, after_text)
+            ok_ast, err_ast = AEESecurityGuard.validate_patched_python_source(
+                rel, after_text, previous_source=before_text
+            )
             if not ok_ast:
                 return False, err_ast, [], "", 0, 0
 

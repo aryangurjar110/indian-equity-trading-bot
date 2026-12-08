@@ -120,29 +120,34 @@ class AEESecurityGuard:
         return True, None
 
     @classmethod
-    def validate_patched_python_source(cls, rel_path: str, source_code: str) -> Tuple[bool, Optional[str]]:
-        """Validates syntax & AST safety of patched Python code before tests run."""
+    def validate_patched_python_source(
+        cls,
+        rel_path: str,
+        source_code: str,
+        previous_source: str = "",
+    ) -> Tuple[bool, Optional[str]]:
+        """Validates syntax & AST safety of patched Python code without false-flagging pre-existing lines."""
         for tok in FORBIDDEN_TEXT_PATTERNS:
-            if tok in source_code and "test" not in rel_path.lower():
-                return False, f"Disallowed security-bypass token '{tok}' detected in '{rel_path}'."
+            if "test" not in rel_path.lower() and source_code.count(tok) > previous_source.count(tok):
+                return False, f"Disallowed security-bypass token '{tok}' introduced in '{rel_path}'."
 
         try:
             tree = ast.parse(source_code, filename=rel_path)
         except SyntaxError as exc:
             return False, f"SyntaxError in '{rel_path}' line {exc.lineno}: {exc.msg}"
 
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name == "ctypes":
-                        return False, f"Disallowed module import 'ctypes' in '{rel_path}'."
-            elif isinstance(node, ast.ImportFrom):
-                if (node.module or "").startswith("ctypes"):
-                    return False, f"Disallowed module import 'ctypes' in '{rel_path}'."
-            elif isinstance(node, ast.Call):
-                dotted = _call_dotted_name(node.func)
-                if dotted in FORBIDDEN_CALL_ATTRS:
-                    return False, f"Forbidden dangerous call '{dotted}' introduced in '{rel_path}'."
+        prev_counts: Dict[str, int] = {}
+        if previous_source:
+            try:
+                prev_tree = ast.parse(previous_source, filename=rel_path)
+                prev_counts = _count_forbidden_ast_constructs(prev_tree)
+            except SyntaxError:
+                prev_counts = {}
+
+        curr_counts = _count_forbidden_ast_constructs(tree)
+        for key, cnt in curr_counts.items():
+            if cnt > prev_counts.get(key, 0):
+                return False, f"Forbidden dangerous construct '{key}' introduced in '{rel_path}'."
 
         return True, None
 
@@ -185,3 +190,20 @@ def _call_dotted_name(node: ast.AST) -> str:
     if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
         return f"{node.value.id}.{node.attr}"
     return ""
+
+
+def _count_forbidden_ast_constructs(tree: ast.AST) -> Dict[str, int]:
+    counts: Dict[str, int] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "ctypes":
+                    counts["import:ctypes"] = counts.get("import:ctypes", 0) + 1
+        elif isinstance(node, ast.ImportFrom):
+            if (node.module or "").startswith("ctypes"):
+                counts["import:ctypes"] = counts.get("import:ctypes", 0) + 1
+        elif isinstance(node, ast.Call):
+            dotted = _call_dotted_name(node.func)
+            if dotted in FORBIDDEN_CALL_ATTRS:
+                counts[dotted] = counts.get(dotted, 0) + 1
+    return counts
