@@ -9,7 +9,7 @@ ApexQuant is an open-source modular quantitative research, market data validatio
 
 ## Architecture Overview
 
-ApexQuant V2 pairs a clean `src/apexquant/` research package with backward-compatible `indian_equity_agent/` adapters and a 12-view Research Workstation UI (`frontend/workstation.html`):
+ApexQuant V2 pairs a clean `src/apexquant/` research package with backward-compatible `indian_equity_agent/` adapters, a **Trading Desk & Groww Execution Console** (`/` — `frontend/trading_dashboard.html`), and a **12-view Research Workstation** (`/research` — `frontend/workstation.html`):
 
 | Subsystem | Location | Implemented Capabilities |
 | :--- | :--- | :--- |
@@ -20,7 +20,7 @@ ApexQuant V2 pairs a clean `src/apexquant/` research package with backward-compa
 | **Model Laboratory** | [`src/apexquant/models/`](src/apexquant/models/), [`indian_equity_agent/models/`](indian_equity_agent/models/) | Baselines (`MajorityClass`, `HistoricalMean`), Ridge, L2 Logistic, pure-NumPy & `scikit-learn` HistGBM models, Platt calibration, PSI/KS drift, 1D partial dependence, tamper-evident SHA-256 JSON weight persistence |
 | **Event & Vectorized Simulation** | [`src/apexquant/backtesting/`](src/apexquant/backtesting/), [`indian_equity_agent/backtest/`](indian_equity_agent/backtest/) | Multi-asset `EventClock` + `MultiAssetPortfolioLedger` (cash dividends & split accounting), NSE/Groww statutory fees, `VectorizedPortfolioEngine` matrix sweeps, purged walk-forward splits |
 | **Deterministic Risk & Safeguards** | [`indian_equity_agent/risk/`](indian_equity_agent/risk/) | 12 non-bypassable rules including `ResearchExecutionGuardRule`, `DataFreshnessRule`, and fail-safe persistent `KillSwitch` |
-| **API Security & Workstation UI** | [`src/apexquant/api/`](src/apexquant/api/), [`frontend/workstation.html`](frontend/workstation.html) | Constant-time Bearer auth on all mutating `POST` routes, IP `RateLimitMiddleware`, HTML-escaped 12-section UI with SVG equity/benchmark plotting |
+| **API Security, Trading Desk & Workstation UI** | [`src/apexquant/api/`](src/apexquant/api/), [`frontend/trading_dashboard.html`](frontend/trading_dashboard.html), [`frontend/workstation.html`](frontend/workstation.html) | Fernet-encrypted Groww credential vault, official Groww Connect/Disconnect/Sync (`PAPER` default until Live is explicitly enabled & verified), `START/STOP` autonomous trading controls, configurable risk limits, Bearer auth, `RateLimitMiddleware`, and `/research` 12-section workstation |
 
 ---
 

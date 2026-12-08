@@ -110,6 +110,8 @@ class AutonomousTraderService:
         # Runner state & isolated persistence paths when state_file is overridden (e.g., tests/research)
         self.state_file = state_file if state_file is not None else (settings.project_root / "data" / "trader_state.json")
         state_dir = self.state_file.parent
+        self.orders_file = state_dir / "execution_orders.json"
+        self.order_history: Deque[Dict[str, Any]] = deque(maxlen=250)
         self.evolution_engine = StrategyEvolutionEngine(
             state_file=state_dir / "strategy_evolution.json",
             history_file=state_dir / "trade_journal.json",
@@ -157,7 +159,98 @@ class AutonomousTraderService:
 
         # Thread-safe ring buffer for web terminal events (last 150 events)
         self.event_logs: Deque[LogEvent] = deque(maxlen=150)
+        self._load_order_history()
         self._log("SYSTEM", "Autonomous Trader Service initialized.", "INFO")
+
+    @property
+    def broker_mode(self) -> str:
+        name = self.broker.__class__.__name__.lower()
+        if "groww" in name:
+            return "GROWW"
+        if "kite" in name:
+            return "KITE"
+        return "PAPER"
+
+    def _load_order_history(self) -> None:
+        if not self.orders_file.exists():
+            return
+        try:
+            items = json.loads(self.orders_file.read_text(encoding="utf-8"))
+            if isinstance(items, list):
+                for row in items[-250:]:
+                    if isinstance(row, dict):
+                        self.order_history.append(row)
+        except Exception:
+            pass
+
+    def _record_order_event(
+        self,
+        order: Order,
+        strategy: str,
+        reason: str = "",
+        net_pnl: Optional[float] = None,
+        charges: Optional[float] = None,
+    ) -> None:
+        try:
+            self.orders_file.parent.mkdir(parents=True, exist_ok=True)
+            entry = {
+                "order_id": order.order_id,
+                "timestamp": IndianMarketCalendar.now_ist().strftime("%Y-%m-%d %H:%M:%S IST"),
+                "symbol": _normalize_symbol(order.symbol),
+                "side": order.side.value if hasattr(order.side, "value") else str(order.side),
+                "order_type": order.order_type.value if hasattr(order.order_type, "value") else str(order.order_type),
+                "product": order.product.value if hasattr(order.product, "value") else str(order.product),
+                "quantity": int(order.quantity),
+                "price": round(float(order.average_fill_price or order.price or 0.0), 2),
+                "status": order.status.value if hasattr(order.status, "value") else str(order.status),
+                "broker_mode": self.broker_mode,
+                "strategy": strategy,
+                "reason": reason or order.rejection_reason or "",
+                "net_pnl": round(net_pnl, 2) if net_pnl is not None else None,
+                "charges": round(charges, 2) if charges is not None else None,
+            }
+            self.order_history.append(entry)
+            tmp = self.orders_file.with_suffix(".tmp")
+            tmp.write_text(json.dumps(list(self.order_history), indent=2), encoding="utf-8")
+            tmp.replace(self.orders_file)
+        except Exception as exc:
+            logger.debug("Order ledger write notice: %s", exc)
+
+    def get_order_history(self) -> List[Dict[str, Any]]:
+        """Merges live broker orders with local execution/risk audit history without inventing fills."""
+        merged: Dict[str, Dict[str, Any]] = {}
+        for row in self.order_history:
+            oid = str(row.get("order_id") or "")
+            if oid:
+                merged[oid] = dict(row)
+
+        try:
+            broker_orders = self.broker.get_orders()
+            for o in broker_orders:
+                oid = str(o.order_id or "")
+                if not oid:
+                    continue
+                created_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if getattr(o, "created_at", None) else ""
+                merged[oid] = {
+                    "order_id": oid,
+                    "timestamp": merged.get(oid, {}).get("timestamp") or created_str,
+                    "symbol": _normalize_symbol(o.symbol),
+                    "side": o.side.value if hasattr(o.side, "value") else str(o.side),
+                    "order_type": o.order_type.value if hasattr(o.order_type, "value") else str(o.order_type),
+                    "product": o.product.value if hasattr(o.product, "value") else str(o.product),
+                    "quantity": int(o.quantity),
+                    "price": round(float(o.average_fill_price or o.price or 0.0), 2),
+                    "status": o.status.value if hasattr(o.status, "value") else str(o.status),
+                    "broker_mode": self.broker_mode,
+                    "strategy": merged.get(oid, {}).get("strategy") or self.broker_mode,
+                    "reason": o.rejection_reason or merged.get(oid, {}).get("reason") or "",
+                    "net_pnl": merged.get(oid, {}).get("net_pnl"),
+                    "charges": merged.get(oid, {}).get("charges"),
+                }
+        except Exception as exc:
+            logger.debug("Live broker order sync notice: %s", exc)
+
+        return list(reversed(list(merged.values())))
 
     @property
     def lock(self) -> asyncio.Lock:
@@ -174,8 +267,9 @@ class AutonomousTraderService:
     def update_broker(self, broker: BaseBroker):
         """Allows dynamic broker updating without server restart."""
         self.broker = broker
-        b_name = "GROWW REAL" if "Groww" in broker.__class__.__name__ else "GROWW"
-        self._log("SYSTEM", f"Broker connected to {b_name}.", "SUCCESS")
+        mode = self.broker_mode
+        b_label = "GROWW LIVE" if mode == "GROWW" else ("KITE LIVE" if mode == "KITE" else "PAPER TRADING")
+        self._log("SYSTEM", f"Execution broker switched to {b_label}.", "SUCCESS" if mode != "PAPER" else "INFO")
 
     def _load_persistent_state(self):
         """Restores runner state and limits from data/trader_state.json if available."""
@@ -352,6 +446,12 @@ class AutonomousTraderService:
                 "Trend Following (Dual EMA + Supertrend)",
                 "Default Trend Following fallback",
             )
+
+    def _resolve_forced_strategy(self):
+        name = (self.strategy_name or "").strip().lower()
+        if not name or "auto" in name or "adaptive" in name:
+            return None
+        return self._get_strategy(name)
 
     def _get_strategy(self, name: str):
         name = name.lower()
@@ -605,8 +705,9 @@ class AutonomousTraderService:
                 self._log("GROWW", f"⚡ WHOLE-MARKET ROTATION: Scanned {len(universe_pool)} stocks. Evaluating setups: {names_preview}", "INFO")
 
                 # Evaluate selected top opportunities in parallel for sub-2-second execution
+                forced_strat = self._resolve_forced_strategy()
                 eval_tasks = [
-                    self._evaluate_symbol_safe(sym, now_ist, is_entry_allowed)
+                    self._evaluate_symbol_safe(sym, now_ist, is_entry_allowed, strategy=forced_strat)
                     for sym in symbols_to_evaluate[:6]
                 ]
                 eval_results = await asyncio.gather(*eval_tasks, return_exceptions=True)
@@ -731,6 +832,13 @@ class AutonomousTraderService:
                                 product=pos.product,
                             )
                             net_pnl = pnl - costs["total_charges"]
+                            self._record_order_event(
+                                filled,
+                                strategy=self.current_strategy_label or self.strategy_name,
+                                reason="15:15_MIS_SQUAREOFF" if is_sqoff else "STOP_OR_TARGET",
+                                net_pnl=net_pnl,
+                                charges=costs["total_charges"],
+                            )
                             net_pnl_str = f"+₹{net_pnl:,.2f}" if net_pnl >= 0 else f"-₹{abs(net_pnl):,.2f}"
                             gross_pnl_str = f"+₹{pnl:,.2f}" if pnl >= 0 else f"-₹{abs(pnl):,.2f}"
 
@@ -781,7 +889,13 @@ class AutonomousTraderService:
                     finally:
                         self._in_flight_symbols.discard(norm_sym)
 
-    async def _evaluate_symbol_safe(self, symbol: str, now_ist: datetime, is_entry_allowed: bool):
+    async def _evaluate_symbol_safe(
+        self,
+        symbol: str,
+        now_ist: datetime,
+        is_entry_allowed: bool,
+        strategy: Any = None,
+    ):
         """Safely evaluates a single symbol candidate without breaking concurrent batch execution."""
         if not self.is_running:
             return
@@ -793,7 +907,7 @@ class AutonomousTraderService:
             return
         self.current_symbol = symbol
         try:
-            await self._evaluate_symbol(symbol, now_ist, is_entry_allowed)
+            await self._evaluate_symbol(symbol, strategy, now_ist, is_entry_allowed)
         except Exception as e_sym:
             logger.warning(f"Skipping symbol {symbol} due to evaluation error: {e_sym}")
             self._log("STRATEGY", f"⚠️ Error evaluating {norm_sym}: {e_sym}", "WARNING")
@@ -992,11 +1106,15 @@ class AutonomousTraderService:
             order=order,
             portfolio=portfolio,
             instrument=instrument,
+            context={"is_live_broker": self.broker_mode != "PAPER"},
             skip_market_hours=self.use_mock_data,
         )
 
         if not risk_decision.approved:
             self._symbol_cooldown[norm_sym] = time.time() + 90.0
+            order.status = OrderStatus.REJECTED
+            order.rejection_reason = risk_decision.reason
+            self._record_order_event(order, strategy=strat_label, reason=risk_decision.reason)
             self._log("RISK", f"🛡️ Order for {norm_sym} rejected by risk engine: {risk_decision.reason}", "WARNING")
             return
 
@@ -1018,34 +1136,37 @@ class AutonomousTraderService:
                     total_req = needed_margin + fees_buf
                     if fresh_port.cash < total_req:
                         self._symbol_cooldown[norm_sym] = time.time() + 90.0
-                        self._log(
-                            "RISK",
-                            f"⚠️ Order placement skipped for {clean_name}: Insufficient available cash (Need ₹{total_req:.2f} incl ₹{fees_buf:.0f} fees, Have ₹{fresh_port.cash:.2f}).",
-                            "WARNING",
-                        )
+                        msg = f"Insufficient available cash (Need ₹{total_req:.2f} incl ₹{fees_buf:.0f} fees, Have ₹{fresh_port.cash:.2f})."
+                        order.status = OrderStatus.REJECTED
+                        order.rejection_reason = msg
+                        self._record_order_event(order, strategy=strat_label, reason=msg)
+                        self._log("RISK", f"⚠️ Order placement skipped for {clean_name}: {msg}", "WARNING")
                         return
 
                 executed = await asyncio.to_thread(self.broker.place_order, order)
                 if executed.status in (OrderStatus.SUBMITTED, OrderStatus.FILLED):
                     self._symbol_cooldown.pop(norm_sym, None)
+                    self._record_order_event(executed, strategy=strat_label, reason=f"AI {ai_decision.confidence:.0%} | {strat_label}")
+                    exec_tag = "GROWW LIVE ORDER" if self.broker_mode == "GROWW" else ("KITE LIVE ORDER" if self.broker_mode == "KITE" else "PAPER SIMULATION ORDER")
                     self._log(
                         "TRADE",
-                        f"🚀 REAL TRADE PLACED TO GROWW: {executed.side.value} {qty} {clean_name} @ ₹{order.price:,.2f} (Val: ₹{val_inr:,.2f}) | Leverage: {leverage_str} | ID: {executed.order_id}",
+                        f"[{exec_tag}] {executed.side.value} {qty} {clean_name} @ ₹{float(executed.average_fill_price or order.price):,.2f} (Val: ₹{val_inr:,.2f}) | {leverage_str} | ID: {executed.order_id}",
                         "SUCCESS",
                     )
                 else:
                     self._symbol_cooldown[norm_sym] = time.time() + 180.0
                     rej_msg = executed.rejection_reason or "Broker rejected order"
+                    self._record_order_event(executed, strategy=strat_label, reason=rej_msg)
                     rej_lower = rej_msg.lower()
                     if "auth" in rej_lower or "token" in rej_lower:
-                        self._log("GROWW", f"❌ ORDER NOT PLACED for {clean_name}: Groww Access Token is expired/invalid. Update token in Settings.", "ERROR")
+                        self._log("GROWW", f"❌ ORDER NOT PLACED for {clean_name}: Groww session expired/invalid. Update credentials in Groww API panel.", "ERROR")
                     elif "unregistered ip" in rej_lower or "whitelist" in rej_lower:
                         pub_ip = getattr(self.broker, "_public_ip", None) or "active IP"
-                        self._log("GROWW", f"❌ ORDER NOT PLACED for {clean_name}: IP not whitelisted. Add IP {pub_ip} in Groww Web -> Settings -> Trading APIs.", "WARNING")
+                        self._log("GROWW", f"❌ ORDER NOT PLACED for {clean_name}: IP not whitelisted ({pub_ip}).", "WARNING")
                     elif any(w in rej_lower for w in ("insufficient", "funds", "margin", "balance")):
-                        self._log("GROWW", f"❌ ORDER NOT PLACED for {clean_name}: Insufficient funds in Groww wallet ({rej_msg}).", "WARNING")
+                        self._log("GROWW", f"❌ ORDER NOT PLACED for {clean_name}: Insufficient funds ({rej_msg}).", "WARNING")
                     else:
-                        self._log("GROWW", f"❌ GROWW REJECTION for {clean_name} (Cooldown 3m): {rej_msg}", "ERROR")
+                        self._log("GROWW", f"❌ BROKER REJECTION for {clean_name} (Cooldown 3m): {rej_msg}", "ERROR")
             finally:
                 self._in_flight_symbols.discard(norm_sym)
 
@@ -1105,6 +1226,13 @@ class AutonomousTraderService:
                     product=pos.product,
                 )
                 net_pnl = pnl - costs["total_charges"]
+                self._record_order_event(
+                    filled,
+                    strategy="manual_exit",
+                    reason="MANUAL_EXIT",
+                    net_pnl=net_pnl,
+                    charges=costs["total_charges"],
+                )
                 net_pnl_str = f"+₹{net_pnl:,.2f}" if net_pnl >= 0 else f"-₹{abs(net_pnl):,.2f}"
                 gross_pnl_str = f"+₹{pnl:,.2f}" if pnl >= 0 else f"-₹{abs(pnl):,.2f}"
 
@@ -1185,8 +1313,10 @@ class AutonomousTraderService:
             "target_profit_inr": self.target_profit_inr,
             "watchlist": self.watchlist,
             "strategy": self.current_strategy_label or self.strategy_name,
+            "strategy_mode": self.strategy_name,
             "scan_interval": self.scan_interval_seconds,
-            "broker_type": "GROWW",
+            "broker_type": self.broker_mode,
+            "orders_recorded": len(self.order_history),
             "accumulated_charges": round(self.accumulated_charges, 2),
             "accumulated_brokerage": round(self.accumulated_brokerage, 2),
             "accumulated_taxes": round(self.accumulated_taxes, 2),

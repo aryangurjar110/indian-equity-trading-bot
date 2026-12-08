@@ -11,6 +11,11 @@ data/*.tmp
 data/research_metadata.db
 data/datasets/
 data/models/
+data/.vault.key
+data/.groww_credentials.enc
+data/trader_state.json
+data/execution_orders.json
+data/groww_portfolio_cache.json
 mlruns/
 mlflow.db
 .coverage

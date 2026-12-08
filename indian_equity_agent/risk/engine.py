@@ -66,6 +66,61 @@ class RiskEngine:
             CashSufficiencyRule(),
         ]
 
+    def get_limits(self) -> Dict[str, Any]:
+        """Returns active deterministic risk engine limits."""
+        return {
+            "max_position_size_pct": round(settings.risk.max_position_size_pct * 100.0, 2),
+            "max_risk_per_trade_pct": round(settings.risk.max_risk_per_trade_pct * 100.0, 2),
+            "max_portfolio_exposure_pct": round(settings.risk.max_portfolio_exposure_pct * 100.0, 2),
+            "max_daily_loss_pct": round(settings.risk.max_daily_loss_pct * 100.0, 2),
+            "max_drawdown_pct": round(settings.risk.max_drawdown_pct * 100.0, 2),
+            "max_open_positions": int(settings.risk.max_open_positions),
+        }
+
+    def update_limits(
+        self,
+        max_position_size_pct: Optional[float] = None,
+        max_risk_per_trade_pct: Optional[float] = None,
+        max_portfolio_exposure_pct: Optional[float] = None,
+        max_daily_loss_pct: Optional[float] = None,
+        max_drawdown_pct: Optional[float] = None,
+        max_open_positions: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Updates bounded deterministic risk thresholds across active rules and sizer."""
+        if max_position_size_pct is not None:
+            val = max(0.01, min(1.0, float(max_position_size_pct) / 100.0 if max_position_size_pct > 1.0 else float(max_position_size_pct)))
+            settings.risk.max_position_size_pct = val
+            self.position_sizer.max_position_pct = val
+        if max_risk_per_trade_pct is not None:
+            val = max(0.001, min(0.10, float(max_risk_per_trade_pct) / 100.0 if max_risk_per_trade_pct > 0.2 else float(max_risk_per_trade_pct)))
+            settings.risk.max_risk_per_trade_pct = val
+            self.position_sizer.max_risk_pct = val
+        if max_portfolio_exposure_pct is not None:
+            val = max(0.10, min(1.0, float(max_portfolio_exposure_pct) / 100.0 if max_portfolio_exposure_pct > 1.0 else float(max_portfolio_exposure_pct)))
+            settings.risk.max_portfolio_exposure_pct = val
+        if max_daily_loss_pct is not None:
+            val = max(0.002, min(0.25, float(max_daily_loss_pct) / 100.0 if max_daily_loss_pct > 0.5 else float(max_daily_loss_pct)))
+            settings.risk.max_daily_loss_pct = val
+        if max_drawdown_pct is not None:
+            val = max(0.005, min(0.50, float(max_drawdown_pct) / 100.0 if max_drawdown_pct > 0.5 else float(max_drawdown_pct)))
+            settings.risk.max_drawdown_pct = val
+        if max_open_positions is not None:
+            settings.risk.max_open_positions = max(1, min(25, int(max_open_positions)))
+
+        for rule in self.rules:
+            if isinstance(rule, MaxDailyLossRule):
+                rule.max_daily_loss_pct = settings.risk.max_daily_loss_pct
+            elif isinstance(rule, MaxDrawdownRule):
+                rule.max_drawdown_pct = settings.risk.max_drawdown_pct
+            elif isinstance(rule, MaxOpenPositionsRule):
+                rule.max_positions = settings.risk.max_open_positions
+            elif isinstance(rule, MaxPositionSizeRule):
+                rule.max_position_pct = settings.risk.max_position_size_pct
+            elif isinstance(rule, MaxPortfolioExposureRule):
+                rule.max_exposure_pct = settings.risk.max_portfolio_exposure_pct
+
+        return self.get_limits()
+
     def evaluate_order(
         self,
         order: Order,

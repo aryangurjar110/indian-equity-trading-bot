@@ -58,22 +58,26 @@ class GrowwBroker(BaseBroker):
         access_token: Optional[str] = None,
         kill_switch: Optional[KillSwitch] = None,
         cache_file: Optional[Path] = None,
+        lazy_init: bool = False,
     ):
-        self.api_key = api_key or settings.broker.groww_api_key
-        self.api_secret = api_secret or settings.broker.groww_api_secret
-        self.access_token = access_token or settings.broker.groww_access_token
+        self.api_key = api_key if api_key is not None else settings.broker.groww_api_key
+        self.api_secret = api_secret if api_secret is not None else settings.broker.groww_api_secret
+        self.access_token = access_token if access_token is not None else settings.broker.groww_access_token
         self.kill_switch = kill_switch or KillSwitch()
 
         self._client = None
+        self._profile: Dict[str, Any] = {}
         self._ucc = ""
+        self._is_authenticated = False
         self._last_auth_error = ""
+        self._totp_secret = ""
         self._whitelisted_ip = (
             settings.broker.groww_whitelisted_ip
             or os.getenv("GROWW_WHITELISTED_IP")
             or os.getenv("STATIC_IP")
             or ""
         )
-        self._public_ip = self._whitelisted_ip or self._detect_public_ip()
+        self._public_ip = self._whitelisted_ip or ("" if lazy_init else self._detect_public_ip())
         self._ip_unregistered = False
         self._local_positions: Dict[str, Position] = {}
         self._local_orders: List[Order] = []
@@ -83,10 +87,22 @@ class GrowwBroker(BaseBroker):
         self._cached_wallet_ts: float = 0.0
         self._cached_positions: Optional[Dict[str, Position]] = None
         self._cached_positions_ts: float = 0.0
+        self._cached_holdings: Optional[List[Dict[str, Any]]] = None
+        self._cached_holdings_ts: float = 0.0
         self._last_auth_fail_ts: float = 0.0
         self.cache_file = cache_file or (settings.data_dir / "groww_portfolio_cache.json")
-        self._load_portfolio_cache()
-        self._ensure_client()
+        # Strictly zero initial positions/balances until verified with Groww API
+        self._cached_positions = {}
+        self._cached_portfolio_state = PortfolioState(
+            cash=0.0,
+            total_equity=0.0,
+            peak_equity=0.0,
+            daily_starting_equity=0.0,
+            daily_realized_pnl=0.0,
+            positions={},
+        )
+        if not lazy_init and (self.api_key or self.access_token):
+            self._ensure_client()
 
     @staticmethod
     def _probe_external_ip() -> str:
@@ -198,99 +214,132 @@ class GrowwBroker(BaseBroker):
         except Exception as e:
             logger.warning(f"Could not save portfolio cache: {e}")
 
-    def _ensure_client(self) -> Optional[Any]:
-        """Initializes or refreshes the GrowwAPI client using API key & secret."""
-        if self._client:
+    def _extract_token(self, raw: Any) -> str:
+        """Extracts token string cleanly whether GrowwSDK returns str or dict."""
+        if isinstance(raw, dict):
+            return str(raw.get("token") or raw.get("access_token") or "").strip()
+        return str(raw or "").strip()
+
+    def _ensure_client(self, totp_code: Optional[str] = None, force: bool = False) -> Optional[Any]:
+        """Initializes or refreshes the GrowwAPI client using access token, secret, or TOTP."""
+        if self._client and not force:
             return self._client
 
         now_ts = time.time()
-        # Cooldown guard: at least 300s (5 minutes) before retrying token generation to protect Groww 150/day rate limit
-        if self._last_auth_fail_ts and (now_ts - self._last_auth_fail_ts < 300.0):
+        # Cooldown guard on background auto-retries to protect Groww token generation limits
+        if not force and self._last_auth_fail_ts and (now_ts < self._last_auth_fail_ts):
             return None
 
         try:
             from growwapi import GrowwAPI
         except ImportError:
-            logger.warning("growwapi library not available. Using fallback REST adapter.")
+            self._last_auth_error = "growwapi SDK is not installed."
+            logger.warning("growwapi library not available.")
             return None
 
-        # 1. Try with existing access_token if available
+        # 1. Try direct daily Access Token first if provided
         if self.access_token and len(self.access_token.strip()) > 30:
             try:
                 clean_tok = self.access_token.strip().replace('"', '')
                 client = GrowwAPI(clean_tok)
                 try:
                     profile = client.get_user_profile()
-                    self._ucc = profile.get("ucc", "") if isinstance(profile, dict) else ""
+                    self._profile = profile if isinstance(profile, dict) else {}
+                    self._ucc = self._profile.get("ucc", "")
                     self._is_authenticated = True
                     self._last_auth_error = ""
                     self._client = client
                     self.kill_switch.record_api_success()
-                    logger.info(f"Groww access token verified successfully (UCC: {self._ucc})")
+                    logger.info("Groww access token verified successfully (UCC: %s)", self._ucc or "Active")
                     return self._client
                 except Exception as verify_err:
                     err_s = str(verify_err)
-                    logger.warning(f"Groww token validation check failed: {err_s}")
+                    logger.warning("Groww token validation check failed: %s", err_s)
                     self._last_auth_error = err_s
                     self._is_authenticated = False
                     self._client = None
-                    return None
+                    if not (self.api_key and (self.api_secret or totp_code or self._totp_secret)):
+                        return None
             except Exception as e:
-                logger.info(f"Existing Groww access token init notice: {e}")
+                logger.info("Existing Groww access token init notice: %s", e)
                 self._last_auth_error = str(e)
                 self._is_authenticated = False
                 self._client = None
 
-        # 2. Automatically generate fresh access token using api_key and secret
+        # 2. Generate fresh session token via explicit TOTP code, TOTP secret, or API Key + Secret
         if self.api_key:
+            # 2a. Explicit 6-digit TOTP code supplied by user
+            if totp_code and totp_code.strip():
+                try:
+                    raw_tok = GrowwAPI.get_access_token(api_key=self.api_key, totp=totp_code.strip())
+                    token = self._extract_token(raw_tok)
+                    self.access_token = token
+                    client = GrowwAPI(token)
+                    profile = client.get_user_profile()
+                    self._profile = profile if isinstance(profile, dict) else {}
+                    self._ucc = self._profile.get("ucc", "")
+                    self._is_authenticated = True
+                    self._client = client
+                    self._last_auth_error = ""
+                    self.kill_switch.record_api_success()
+                    logger.info("Groww access token generated via TOTP code (UCC: %s)", self._ucc or "Active")
+                    return self._client
+                except Exception as e:
+                    self._last_auth_error = str(e)
+                    logger.warning("Groww TOTP token exchange failed: %s", e)
+
+            # 2b. API Key + API Secret approval flow
             if self.api_secret:
                 try:
-                    token = GrowwAPI.get_access_token(api_key=self.api_key, secret=self.api_secret)
+                    raw_tok = GrowwAPI.get_access_token(api_key=self.api_key, secret=self.api_secret)
+                    token = self._extract_token(raw_tok)
                     self.access_token = token
                     settings.broker.groww_access_token = token
                     client = GrowwAPI(token)
                     try:
                         profile = client.get_user_profile()
-                        self._ucc = profile.get("ucc", "") if isinstance(profile, dict) else ""
+                        self._profile = profile if isinstance(profile, dict) else {}
+                        self._ucc = self._profile.get("ucc", "")
                     except Exception:
                         pass
+                    self._is_authenticated = True
                     self._client = client
                     self._last_auth_error = ""
                     self.kill_switch.record_api_success()
-                    logger.info(f"Groww access token generated successfully (UCC: {self._ucc})")
+                    logger.info("Groww access token generated successfully (UCC: %s)", self._ucc or "Active")
                     return self._client
                 except Exception as e:
                     err_msg = str(e)
                     self._last_auth_error = err_msg
-                    # If rate limited, backoff for 10 minutes (600s) to allow reset
                     if "rate limit" in err_msg.lower() or "429" in err_msg:
                         self._last_auth_fail_ts = now_ts + 600.0
                     else:
                         self._last_auth_fail_ts = now_ts + 300.0
-                    logger.warning(f"Groww approval token generation attempt: {err_msg}")
+                    logger.warning("Groww approval token generation attempt: %s", err_msg)
 
-            # Try automated TOTP generation if pyotp is available and secret is TOTP secret
-            try:
-                import pyotp
-                if self.api_secret:
-                    clean_secret = self.api_secret.replace(" ", "").upper()
-                    totp_code = pyotp.TOTP(clean_secret).now()
-                    token = GrowwAPI.get_access_token(api_key=self.api_key, totp=totp_code)
+            # 2c. Automated Base32 TOTP generation if configured
+            totp_candidate = (self._totp_secret or self.api_secret or "").replace(" ", "").upper()
+            if totp_candidate:
+                try:
+                    import pyotp
+
+                    totp_gen = pyotp.TOTP(totp_candidate).now()
+                    raw_tok = GrowwAPI.get_access_token(api_key=self.api_key, totp=totp_gen)
+                    token = self._extract_token(raw_tok)
                     self.access_token = token
                     settings.broker.groww_access_token = token
                     client = GrowwAPI(token)
-                    try:
-                        profile = client.get_user_profile()
-                        self._ucc = profile.get("ucc", "") if isinstance(profile, dict) else ""
-                    except Exception:
-                        pass
+                    profile = client.get_user_profile()
+                    self._profile = profile if isinstance(profile, dict) else {}
+                    self._ucc = self._profile.get("ucc", "")
+                    self._is_authenticated = True
                     self._client = client
                     self._last_auth_error = ""
                     self.kill_switch.record_api_success()
-                    logger.info(f"Groww access token generated via automated TOTP (UCC: {self._ucc})")
+                    logger.info("Groww access token generated via automated TOTP (UCC: %s)", self._ucc or "Active")
                     return self._client
-            except Exception:
-                pass
+                except Exception:
+                    pass
 
             if self._last_auth_fail_ts <= now_ts:
                 self._last_auth_fail_ts = now_ts + 300.0
@@ -298,6 +347,93 @@ class GrowwBroker(BaseBroker):
 
         self._last_auth_fail_ts = now_ts + 300.0
         return None
+
+    def connect(
+        self,
+        api_key: Optional[str] = None,
+        api_secret: Optional[str] = None,
+        access_token: Optional[str] = None,
+        totp_code: Optional[str] = None,
+        totp_secret: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Synchronously verifies credentials against official Groww APIs and loads live state."""
+        if api_key is not None and api_key.strip():
+            self.api_key = api_key.strip()
+        if api_secret is not None and api_secret.strip():
+            self.api_secret = api_secret.strip()
+        if access_token is not None and access_token.strip():
+            self.access_token = access_token.strip()
+        if totp_secret is not None and totp_secret.strip():
+            self._totp_secret = totp_secret.strip()
+        if not self._public_ip:
+            self._public_ip = self._whitelisted_ip or self._detect_public_ip()
+
+        self._client = None
+        self._is_authenticated = False
+        self._last_auth_fail_ts = 0.0
+        self._last_auth_error = ""
+        self._cached_portfolio_state = None
+        self._cached_portfolio_ts = 0.0
+        self._cached_wallet_margins = None
+        self._cached_wallet_ts = 0.0
+        self._cached_positions = None
+        self._cached_positions_ts = 0.0
+        self._cached_holdings = None
+        self._cached_holdings_ts = 0.0
+
+        client = self._ensure_client(totp_code=totp_code, force=True)
+        if not client:
+            wallet = self.get_wallet_margins()
+            return {
+                "connected": False,
+                "status": wallet.get("status", "DISCONNECTED"),
+                "message": self._last_auth_error or wallet.get("message", "Groww verification failed."),
+                "ucc": "",
+                "public_ip": self._public_ip,
+            }
+
+        wallet = self.get_wallet_margins()
+        holdings = self.get_holdings()
+        return {
+            "connected": wallet.get("status") == "CONNECTED",
+            "status": wallet.get("status", "CONNECTED"),
+            "message": wallet.get("message", "Connected to Live Groww Account."),
+            "ucc": self._ucc,
+            "profile": self._profile,
+            "wallet": wallet,
+            "holdings_count": len(holdings),
+            "public_ip": self._public_ip,
+        }
+
+    def disconnect(self) -> None:
+        """Clears active Groww session, tokens, and cached broker state."""
+        self.api_key = ""
+        self.api_secret = ""
+        self.access_token = ""
+        self._totp_secret = ""
+        self._client = None
+        self._is_authenticated = False
+        self._profile = {}
+        self._ucc = ""
+        self._ip_unregistered = False
+        self._last_auth_error = "Groww account disconnected by operator."
+        self._last_auth_fail_ts = 0.0
+        self._cached_portfolio_state = PortfolioState(
+            cash=0.0,
+            total_equity=0.0,
+            peak_equity=0.0,
+            daily_starting_equity=0.0,
+            daily_realized_pnl=0.0,
+            positions={},
+        )
+        self._cached_portfolio_ts = 0.0
+        self._cached_wallet_margins = None
+        self._cached_wallet_ts = 0.0
+        self._cached_positions = {}
+        self._cached_positions_ts = 0.0
+        self._cached_holdings = []
+        self._cached_holdings_ts = 0.0
+        self._save_portfolio_cache(0.0, 0.0, {})
 
     @property
     def is_authenticated(self) -> bool:
@@ -419,10 +555,28 @@ class GrowwBroker(BaseBroker):
                     self._is_authenticated = False
 
         # Fallback if unauthenticated: NEVER fake balance or positions
-        auth_msg = getattr(self, "_last_auth_error", "") or "Groww authentication required. Please provide a valid Access Token in Settings."
-        is_token_err = "auth" in auth_msg.lower() or "token" in auth_msg.lower() or "expired" in auth_msg.lower()
-        status_label = "TOKEN_EXPIRED" if is_token_err else "DISCONNECTED"
-        display_msg = "Your daily Groww Access Token is expired or invalid. Open Groww Web -> Settings -> Trading APIs, generate today's Access Token, and paste it into Settings -> API Settings." if is_token_err else auth_msg
+        auth_msg = getattr(self, "_last_auth_error", "") or ""
+        if not self.api_key and not self.access_token:
+            status_label = "UNCONFIGURED"
+            display_msg = "Groww account not connected. Connect with API Key + Secret/TOTP or Daily Access Token."
+        else:
+            msg_low = auth_msg.lower()
+            is_approval = any(w in msg_low for w in ("approval", "authorisation", "session", "forbidden"))
+            is_token_err = any(w in msg_low for w in ("auth", "token", "expired"))
+            if is_approval:
+                status_label = "APPROVAL_REQUIRED"
+                display_msg = (
+                    "Groww Daily Session Approval Required: Approve today's session on Groww Web/App -> Settings -> Trading APIs, "
+                    "or authenticate with TOTP / Daily Access Token."
+                )
+            elif is_token_err:
+                status_label = "TOKEN_EXPIRED"
+                display_msg = (
+                    "Groww session token expired or invalid. Generate a fresh Daily Access Token in Groww Web -> Settings -> Trading APIs."
+                )
+            else:
+                status_label = "DISCONNECTED"
+                display_msg = auth_msg or "Groww connection offline. Re-verify credentials to synchronize live balances."
 
         self._cached_wallet_margins = {
             "status": status_label,
@@ -434,11 +588,11 @@ class GrowwBroker(BaseBroker):
             "unrealized_pnl": 0.0,
             "daily_total_pnl": 0.0,
             "positions_count": 0,
-            "ucc": self._ucc or "Disconnected",
+            "ucc": self._ucc or "",
             "message": display_msg,
             "ip_whitelist_required": False,
             "public_ip": self._public_ip or "UNAVAILABLE",
-            "live_network_ip": self._get_live_network_ip() or "UNAVAILABLE",
+            "live_network_ip": self._public_ip or "UNAVAILABLE",
         }
         self._cached_wallet_ts = now_ts
         self._cached_positions = {}
@@ -505,8 +659,6 @@ class GrowwBroker(BaseBroker):
     def _update_cache_on_order(self, order: Order, clean_symbol: str):
         """Updates internal positions cache and persists to disk when an order is submitted."""
         try:
-            if not self._cached_positions:
-                self._load_portfolio_cache()
             pos_dict = dict(self._cached_positions or {})
             
             # Match symbol regardless of NSE/BSE prefix/suffix
@@ -846,33 +998,147 @@ class GrowwBroker(BaseBroker):
             if "authentication" in str(e).lower() or "401" in str(e) or "403" in str(e):
                 raise
             logger.debug(f"Positions query notice: {e}")
-        if not self._cached_positions:
-            self._load_portfolio_cache()
-        return self._cached_positions or positions
+        return self._cached_positions if self.is_authenticated and self._cached_positions else positions
 
-    def get_orders(self) -> List[Order]:
+    def get_holdings(self) -> List[Dict[str, Any]]:
+        """Fetches live Demat holdings from Groww without ever fabricating entries."""
+        now_ts = time.time()
+        if self._cached_holdings is not None and (now_ts - self._cached_holdings_ts < 20.0):
+            return self._cached_holdings
+
         client = self._ensure_client()
-        results: List[Order] = []
+        raw_items: List[Dict[str, Any]] = []
         if client:
             try:
-                orders_data = client.get_order_list(segment="CASH")
-                order_list = orders_data.get("orders", []) if isinstance(orders_data, dict) else []
-                for o in order_list:
-                    side = OrderSide.BUY if o.get("transaction_type") == "BUY" else OrderSide.SELL
-                    st = o.get("order_status", o.get("status", "")).upper()
-                    status = OrderStatus.FILLED if st in ("COMPLETE", "FILLED") else OrderStatus.SUBMITTED
-                    results.append(
-                        Order(
-                            order_id=str(o.get("groww_order_id", o.get("order_id", ""))),
-                            symbol=o.get("trading_symbol", o.get("symbol", "")),
-                            side=side,
-                            quantity=int(o.get("quantity", 0)),
-                            price=float(o.get("price", 0.0)),
-                            status=status,
-                            average_fill_price=float(o.get("average_price", o.get("avg_price", 0.0))),
-                        )
-                    )
-            except Exception:
-                pass
+                resp = client.get_holdings_for_user(timeout=10)
+                if isinstance(resp, dict):
+                    raw_items = resp.get("holdings") or resp.get("data") or []
+                elif isinstance(resp, list):
+                    raw_items = resp
+            except Exception as exc:
+                logger.warning("Failed to fetch Groww holdings via SDK: %s", exc)
+        elif self.access_token:
+            try:
+                resp = self._request("GET", "holdings/user", timeout=5.0, record_failure=False)
+                if isinstance(resp, dict):
+                    raw_items = resp.get("holdings") or []
+                elif isinstance(resp, list):
+                    raw_items = resp
+            except Exception as exc:
+                if "authentication" in str(exc).lower() or "401" in str(exc) or "403" in str(exc):
+                    raise
+                logger.debug("Holdings query notice: %s", exc)
+        else:
+            return []
 
+        normalized: List[Dict[str, Any]] = []
+        for item in raw_items:
+            if not isinstance(item, dict):
+                continue
+            qty = int(_to_float(item.get("quantity", 0)))
+            t1_qty = int(_to_float(item.get("t1_quantity", item.get("t1Quantity", 0))))
+            total_qty = qty + t1_qty
+            if total_qty <= 0:
+                continue
+            sym = str(item.get("trading_symbol") or item.get("symbol") or "").strip().upper()
+            avg_p = _to_float(item.get("average_price") or item.get("avg_price") or 0.0)
+            cur_p = _to_float(item.get("last_price") or item.get("ltp") or item.get("close_price") or 0.0)
+            if cur_p <= 0 and sym:
+                try:
+                    from ..market_data.yfinance_source import YFinanceSource
+
+                    q = YFinanceSource().get_quote(sym)
+                    if q and q.last_price > 0:
+                        cur_p = q.last_price
+                except Exception:
+                    pass
+            mkt_val = round(cur_p * total_qty, 2) if cur_p > 0 else round(avg_p * total_qty, 2)
+            inv_val = round(avg_p * total_qty, 2)
+            pnl = round((cur_p - avg_p) * total_qty, 2) if (cur_p > 0 and avg_p > 0) else 0.0
+            pnl_pct = round((pnl / inv_val) * 100.0, 2) if inv_val > 0 else 0.0
+            normalized.append(
+                {
+                    "symbol": sym,
+                    "isin": str(item.get("isin") or ""),
+                    "quantity": qty,
+                    "t1_quantity": t1_qty,
+                    "average_price": round(avg_p, 2),
+                    "current_price": round(cur_p, 2),
+                    "market_value": mkt_val,
+                    "pnl": pnl,
+                    "pnl_pct": pnl_pct,
+                    "is_paper": False,
+                }
+            )
+        self._cached_holdings = normalized
+        self._cached_holdings_ts = now_ts
+        return normalized
+
+    @staticmethod
+    def _map_order_status(raw_status: str) -> OrderStatus:
+        st = (raw_status or "").strip().upper()
+        if st in ("COMPLETE", "COMPLETED", "FILLED", "EXECUTED"):
+            return OrderStatus.FILLED
+        if st in ("REJECTED", "FAILED"):
+            return OrderStatus.REJECTED
+        if st in ("CANCELLED", "CANCELED", "EXPIRED"):
+            return OrderStatus.CANCELLED
+        if st in ("OPEN", "PENDING", "TRIGGER_PENDING", "NEW"):
+            return OrderStatus.OPEN
+        return OrderStatus.SUBMITTED
+
+    def get_orders(self) -> List[Order]:
+        """Fetches real order book from Groww API without swallowing critical status/reason metadata."""
+        client = self._ensure_client()
+        raw_orders: List[Dict[str, Any]] = []
+        if client:
+            try:
+                orders_data = client.get_order_list(page=0, page_size=50, segment="CASH")
+                if isinstance(orders_data, dict):
+                    raw_orders = orders_data.get("orders") or orders_data.get("order_list") or []
+                elif isinstance(orders_data, list):
+                    raw_orders = orders_data
+            except Exception as exc:
+                logger.warning("Error reading Groww orders via SDK: %s", exc)
+        elif self.access_token:
+            try:
+                orders_data = self._request("GET", "orders", timeout=5.0, record_failure=False)
+                if isinstance(orders_data, dict):
+                    raw_orders = orders_data.get("orders") or []
+                elif isinstance(orders_data, list):
+                    raw_orders = orders_data
+            except Exception as exc:
+                if "authentication" in str(exc).lower() or "401" in str(exc) or "403" in str(exc):
+                    raise
+                logger.debug("Orders REST query notice: %s", exc)
+
+        results: List[Order] = []
+        for o in raw_orders:
+            if not isinstance(o, dict):
+                continue
+            tx = str(o.get("transaction_type", "BUY")).upper()
+            side = OrderSide.BUY if tx == "BUY" else OrderSide.SELL
+            raw_st = str(o.get("order_status") or o.get("status") or "")
+            qty = max(1, int(_to_float(o.get("quantity", 1), 1.0)))
+            filled_qty = int(_to_float(o.get("filled_quantity", 0), 0.0))
+            avg_fill = _to_float(o.get("average_fill_price") or o.get("average_price") or o.get("avg_price") or 0.0)
+            ord_price = _to_float(o.get("price") or avg_fill or 0.0)
+            ord_type_str = str(o.get("order_type") or "MARKET").upper()
+            prod_str = str(o.get("product") or "MIS").upper()
+            reason = o.get("order_rejection_reason") or o.get("rejection_reason") or o.get("remark")
+            results.append(
+                Order(
+                    order_id=str(o.get("groww_order_id") or o.get("order_id") or ""),
+                    symbol=str(o.get("trading_symbol") or o.get("symbol") or ""),
+                    side=side,
+                    order_type=OrderType.LIMIT if "LIMIT" in ord_type_str else OrderType.MARKET,
+                    product=ProductType.CNC if prod_str == "CNC" else ProductType.MIS,
+                    quantity=qty,
+                    price=ord_price,
+                    status=self._map_order_status(raw_st),
+                    rejection_reason=str(reason) if reason else None,
+                    filled_quantity=filled_qty,
+                    average_fill_price=avg_fill,
+                )
+            )
         return results

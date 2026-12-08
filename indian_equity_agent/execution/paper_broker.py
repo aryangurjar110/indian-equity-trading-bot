@@ -168,3 +168,28 @@ class PaperBroker(BaseBroker):
 
     def get_orders(self) -> List[Order]:
         return list(self.orders.values())
+
+    def get_holdings(self) -> List[Dict[str, object]]:
+        """Returns open CNC positions formatted as paper delivery holdings."""
+        holdings: List[Dict[str, object]] = []
+        for pos in self.positions.values():
+            if pos.quantity > 0 and getattr(pos.product, "value", str(pos.product)) == "CNC":
+                cur_p = pos.current_price if pos.current_price > 0 else pos.average_entry_price
+                mkt_val = round(cur_p * pos.quantity, 2)
+                inv_val = round(pos.average_entry_price * pos.quantity, 2)
+                pnl = round(mkt_val - inv_val, 2)
+                pnl_pct = round((pnl / inv_val) * 100.0, 2) if inv_val > 0 else 0.0
+                holdings.append(
+                    {
+                        "symbol": pos.symbol,
+                        "quantity": pos.quantity,
+                        "t1_quantity": 0,
+                        "average_price": round(pos.average_entry_price, 2),
+                        "current_price": round(cur_p, 2),
+                        "market_value": mkt_val,
+                        "pnl": pnl,
+                        "pnl_pct": pnl_pct,
+                        "is_paper": True,
+                    }
+                )
+        return holdings

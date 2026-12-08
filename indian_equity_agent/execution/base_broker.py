@@ -36,6 +36,10 @@ class BaseBroker(ABC):
         """Fetch orders placed during current session."""
         pass
 
+    def get_holdings(self) -> List[Dict[str, Any]]:
+        """Fetch settled equity holdings when supported by broker."""
+        return []
+
     def get_wallet_margins(self) -> Dict[str, Any]:
         """Fetch detailed live wallet margin and PnL metrics."""
         port = self.get_portfolio_state()
