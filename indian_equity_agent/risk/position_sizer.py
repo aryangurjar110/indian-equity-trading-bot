@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import math
 from typing import Optional, Tuple
+
 from ..core.models import PortfolioState, ProductType
-from ..config import settings
 
 
 class PositionSizer:

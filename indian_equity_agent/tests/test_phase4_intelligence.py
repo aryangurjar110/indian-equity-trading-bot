@@ -1,9 +1,9 @@
 """Phase 4 Tests: Event Intelligence, Causal Features, Chronological Regimes, ML Models & Drift."""
 
-from datetime import datetime, timedelta
+from datetime import datetime
+
 import numpy as np
 import pandas as pd
-import pytest
 
 from indian_equity_agent.core.research_models import EventCategory, VerificationStatus
 from indian_equity_agent.features import QuantFeatureEngine
@@ -14,7 +14,6 @@ from indian_equity_agent.models import (
     MajorityClassBaseline,
     QuantModelRegistry,
     RandomForestStumpsClassifier,
-    RidgeLinearModel,
 )
 from indian_equity_agent.models.evaluation import ModelEvaluator
 from indian_equity_agent.regimes import MarketRegimeEngine

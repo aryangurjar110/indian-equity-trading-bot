@@ -1,4 +1,4 @@
-name: ApexQuant CI Pipeline
+name: ApexQuant V2 CI Pipeline
 
 on:
   push:
@@ -16,24 +16,25 @@ jobs:
           python-version: "3.12"
           cache: "pip"
 
-      - name: Install runtime and dev dependencies
+      - name: Install runtime, research, and QA dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest pytest-cov hypothesis ruff mypy bandit httpx
+          pip install scipy statsmodels scikit-learn duckdb pyarrow mlflow polars pytest pytest-cov hypothesis ruff mypy bandit httpx
 
       - name: Lint with Ruff
-        run: ruff check indian_equity_agent
+        run: ruff check src indian_equity_agent
 
       - name: Security scan with Bandit
-        run: bandit -c pyproject.toml -r indian_equity_agent
+        run: bandit -c pyproject.toml -ll -r src indian_equity_agent
 
       - name: Type check with Mypy
-        run: mypy indian_equity_agent
+        run: mypy src indian_equity_agent
 
       - name: Run full Pytest suite with coverage
         env:
+          PYTHONPATH: src:.
           RESEARCH_MODE: "true"
           ALLOW_LIVE_EXECUTION: "false"
         run: |
-          pytest indian_equity_agent/tests --cov=indian_equity_agent --cov-report=term-missing -v
+          pytest tests indian_equity_agent/tests --cov=src/apexquant --cov=indian_equity_agent --cov-report=term-missing -v

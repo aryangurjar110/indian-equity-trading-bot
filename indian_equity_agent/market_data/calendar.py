@@ -7,6 +7,7 @@ pre-open, post-closing, weekends, and standard NSE trading holidays.
 from __future__ import annotations
 
 from datetime import date, datetime, time
+
 import pytz
 
 IST = pytz.timezone("Asia/Kolkata")
@@ -87,7 +88,7 @@ class IndianMarketCalendar:
 
     @classmethod
     def is_entry_allowed(cls, dt: datetime | None = None) -> bool:
-        """Checks if new trade entries are permissible (09:20 - 15:05 IST)."""
+        """Checks if new trade entries are permissible (09:15 - 15:05 IST)."""
         ist_dt = cls.to_ist(dt) if dt else cls.now_ist()
         if not cls.is_trading_day(ist_dt):
             return False

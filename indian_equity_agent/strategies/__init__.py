@@ -1,12 +1,12 @@
 """Strategy Engine package."""
 
 from .base import BaseStrategy, StrategySignal
-from .trend_following import TrendFollowingStrategy
-from .momentum_breakout import MomentumBreakoutStrategy
+from .evolution import StrategyEvolutionEngine, TradeRecord
 from .mean_reversion import MeanReversionStrategy
+from .momentum_breakout import MomentumBreakoutStrategy
+from .trend_following import TrendFollowingStrategy
 from .volatility_breakout import VolatilityBreakoutStrategy
 from .vwap_reversion import VWAPReversionStrategy
-from .evolution import StrategyEvolutionEngine, TradeRecord
 
 __all__ = [
     "BaseStrategy",

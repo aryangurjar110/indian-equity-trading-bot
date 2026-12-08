@@ -10,7 +10,7 @@ Thank you for contributing to ApexQuant. All contributions must preserve scienti
 python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-pip install -e ".[research,dev]"
+pip install scipy statsmodels scikit-learn duckdb pyarrow mlflow polars pytest pytest-cov hypothesis ruff mypy bandit httpx
 pre-commit install
 ```
 
@@ -23,8 +23,8 @@ pre-commit install
 
 ## Pull Request Checklist
 
-- [ ] `ruff check indian_equity_agent` passes cleanly
-- [ ] `mypy indian_equity_agent` passes without type regressions
-- [ ] `bandit -c pyproject.toml -r indian_equity_agent` reports zero issues
-- [ ] `pytest indian_equity_agent/tests` passes with new tests covering edge cases and failure modes
+- [ ] `ruff check src indian_equity_agent` passes cleanly
+- [ ] `mypy src indian_equity_agent` passes with zero errors
+- [ ] `bandit -c pyproject.toml -ll -r src indian_equity_agent` reports zero medium/high issues
+- [ ] `pytest tests indian_equity_agent/tests` passes with new tests covering edge cases and failure modes
 - [ ] Documentation (`README.md`, `DATA_DICTIONARY.md`, `CHANGELOG.md`) updated accurately

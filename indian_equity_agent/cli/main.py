@@ -5,24 +5,25 @@ from __future__ import annotations
 import sys
 from datetime import datetime, timedelta
 from typing import Optional
+
 import typer
 from rich.console import Console
 from rich.table import Table
 
-from ..config import settings
-from ..market_data.calendar import IndianMarketCalendar
-from ..market_data.yfinance_source import YFinanceSource
-from ..market_data.mock_live_source import MockMarketDataSource
-from ..strategies.trend_following import TrendFollowingStrategy
-from ..strategies.momentum_breakout import MomentumBreakoutStrategy
-from ..strategies.mean_reversion import MeanReversionStrategy
-from ..strategies.volatility_breakout import VolatilityBreakoutStrategy
-from ..backtest.engine import BacktestEngine
-from ..execution import create_broker, PaperBroker, GrowwBroker, KiteConnectBroker
-from ..risk.kill_switch import KillSwitch
-from ..risk.engine import RiskEngine
 from ..ai_engine.gemini_analyst import GeminiMarketAnalyst
+from ..backtest.engine import BacktestEngine
 from ..confidence_filter.filter import ConfidenceFilter
+from ..config import settings
+from ..execution import PaperBroker, create_broker
+from ..market_data.calendar import IndianMarketCalendar
+from ..market_data.mock_live_source import MockMarketDataSource
+from ..market_data.yfinance_source import YFinanceSource
+from ..risk.engine import RiskEngine
+from ..risk.kill_switch import KillSwitch
+from ..strategies.mean_reversion import MeanReversionStrategy
+from ..strategies.momentum_breakout import MomentumBreakoutStrategy
+from ..strategies.trend_following import TrendFollowingStrategy
+from ..strategies.volatility_breakout import VolatilityBreakoutStrategy
 from .dashboard import display_dashboard
 
 app = typer.Typer(
@@ -31,8 +32,10 @@ app = typer.Typer(
 )
 if sys.platform == "win32":
     try:
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
+        for stream in (sys.stdout, sys.stderr):
+            reconf = getattr(stream, "reconfigure", None)
+            if callable(reconf):
+                reconf(encoding="utf-8")
     except Exception:
         pass
 
@@ -67,7 +70,7 @@ def status():
 
     table.add_row("Indian Market Time (IST)", now_ist.strftime("%Y-%m-%d %H:%M:%S"))
     table.add_row("NSE Market Status", "OPEN" if IndianMarketCalendar.is_market_open(now_ist) else "CLOSED")
-    table.add_row("Entry Permitted (09:20-15:05)", "YES" if IndianMarketCalendar.is_entry_allowed(now_ist) else "NO")
+    table.add_row("Entry Permitted (09:15-15:05)", "YES" if IndianMarketCalendar.is_entry_allowed(now_ist) else "NO")
     table.add_row("Emergency Kill Switch", "ENGAGED" if ks.is_active else "ARMED (OK)")
     table.add_row("Configured Broker", broker_type)
     table.add_row("Initial Capital", f"₹{settings.broker.paper_initial_capital:,.2f}")

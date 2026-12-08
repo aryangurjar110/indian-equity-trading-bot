@@ -6,7 +6,6 @@ import logging
 import subprocess
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from ..config import settings
@@ -43,6 +42,9 @@ class ExperimentTracker:
     @staticmethod
     def _check_mlflow() -> bool:
         try:
+            import os
+
+            os.environ.setdefault("GIT_PYTHON_REFRESH", "quiet")
             import mlflow  # type: ignore  # noqa: F401
             return True
         except ImportError:

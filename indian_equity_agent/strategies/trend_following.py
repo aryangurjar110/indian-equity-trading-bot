@@ -7,6 +7,7 @@ for entry confirmation and trailing stop-loss management.
 from __future__ import annotations
 
 import pandas as pd
+
 from ..core.models import StrategySignal
 from ..indicators.price_action import extract_features, get_latest_feature_snapshot
 from .base import BaseStrategy

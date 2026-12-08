@@ -10,9 +10,10 @@ from __future__ import annotations
 import logging
 import re
 import time
-import urllib.request
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # nosec B405
 from typing import Any, Dict, List, Optional, Set
+
+import requests
 
 logger = logging.getLogger("indian_equity_agent.market_news")
 
@@ -52,14 +53,18 @@ class MarketNewsEngine:
 
         t0 = time.time()
         try:
-            req = urllib.request.Request(
+            resp = requests.get(
                 self.RSS_FEED_URL,
-                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) IndianTradingAgent/2.5"}
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ApexQuant/2.0"},
+                timeout=2.5,
             )
-            with urllib.request.urlopen(req, timeout=2.5) as resp:
-                xml_data = resp.read()
+            resp.raise_for_status()
+            xml_data = resp.content
+            upper_xml = xml_data.upper()
+            if b"<!DOCTYPE" in upper_xml or b"<!ENTITY" in upper_xml:
+                raise ValueError("Unsafe XML DTD/ENTITY declarations rejected.")
 
-            root = ET.fromstring(xml_data)
+            root = ET.fromstring(xml_data)  # nosec B314
             items = root.findall(".//item")
 
             headlines: List[str] = []
@@ -68,7 +73,8 @@ class MarketNewsEngine:
             symbol_mentions: Dict[str, List[str]] = {}
 
             for it in items[:45]:
-                title = it.find("title").text or ""
+                title_el = it.find("title")
+                title = (title_el.text or "") if title_el is not None else ""
                 clean_title = title.split(" - ")[0].strip()
                 if clean_title:
                     headlines.append(clean_title)

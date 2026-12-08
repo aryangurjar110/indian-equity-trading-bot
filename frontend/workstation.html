@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ApexQuant — Quantitative Research Workstation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #121721;
+      --surface-alt: #171e2b;
+      --border: #252f42;
+      --text: #e6ebf4;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .mono { font-family: "IBM Plex Mono", "JetBrains Mono", ui-monospace, monospace; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .nav-btn.active {
+      background: var(--surface-alt);
+      color: var(--text);
+      border-left: 2px solid var(--accent);
+    }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--border); padding: 9px 10px; }
+    td { border-bottom: 1px solid #1d2534; padding: 8px 10px; font-size: 12px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="border-b border-[#252f42] bg-[#0e131b] px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
+      <span class="font-semibold tracking-wide text-sm uppercase">ApexQuant Research Workstation V2</span>
+      <span class="text-xs px-2 py-0.5 rounded bg-[#1a2232] text-[#8b9bb4] border border-[#252f42] mono" id="hdr-mode-badge">RESEARCH_MODE</span>
+    </div>
+    <div class="flex flex-wrap items-center gap-3 text-xs text-[#8b9bb4] mono">
+      <input id="api-token-input" type="password" placeholder="Optional API Bearer Token" class="bg-[#0b0e14] border border-[#252f42] rounded px-2 py-1 text-xs w-44">
+      <span id="hdr-time">IST --:--:--</span>
+      <span id="hdr-storage">Storage: Loading...</span>
+      <span class="px-2 py-0.5 rounded border border-amber-500/40 text-amber-300" id="hdr-exec-guard">Live Trading: LOCKED</span>
+    </div>
+  </header>
+
+  <div class="flex-1 flex flex-col lg:flex-row">
+    <aside class="w-full lg:w-64 border-b lg:border-b-0 lg:border-r border-[#252f42] bg-[#0e131b] p-3 space-y-1">
+      <div class="text-xs font-semibold uppercase tracking-wider text-[#8b9bb4] px-3 py-2">Workstation Views (12)</div>
+      <button onclick="showTab('overview')" id="nav-overview" class="nav-btn active w-full text-left px-3 py-1.5 rounded text-xs text-[#8b9bb4] hover:text-white">1. Research Overview</button>
+      <button onclick="showTab('market')" id="nav-market" class="nav-btn w-full text-left px-3 py-1.5 rounded text-xs text-[#8b9bb4] hover:text-white">2. Indian Market Observatory</button>
+      <button onclick="showTab('intelligence')" id="nav-intelligence" class="nav-btn w-full text-left px-3 py-1.5 rounded text-xs text-[#8b9bb4] hover:text-white">3. Event Intelligence</button>
+      <button onclick="showTab('research')" id="nav-research" class="nav-btn w-full text-left px-3 py-1.5 rounded text-xs text-[#8b9bb4] hover:text-white">4. Quantitative Research Lab</button>
+      <button onclick="showTab('statistics')" id="nav-statistics" class="nav-btn w-full text-left px-3 py-1.5 rounded text-xs text-[#8b9bb4] hover:text-white">5. Statistical Analysis</button>
+      <button onclick="showTab('models')" id="nav-models" class="nav-btn w-full text-left px-3 py-1.5 rounded text-xs text-[#8b9bb4] hover:text-white">6. Model Laboratory</button>
+      <button onclick="showTab('experiments')" id="nav-experiments" class="nav-btn w-full text-left px-3 py-1.5 rounded text-xs text-[#8b9bb4] hover:text-white">7. Experiment Registry</button>
+      <button onclick="showTab('backtest')" id="nav-backtest" class="nav-btn w-full text-left px-3 py-1.5 rounded text-xs text-[#8b9bb4] hover:text-white">8. Historical Simulation</button>
+      <button onclick="showTab('observatory')" id="nav-observatory" class="nav-btn w-full text-left px-3 py-1.5 rounded text-xs text-[#8b9bb4] hover:text-white">9. Data Observatory</button>
+      <button onclick="showTab('reports')" id="nav-reports" class="nav-btn w-full text-left px-3 py-1.5 rounded text-xs text-[#8b9bb4] hover:text-white">10. Research Reports</button>
+      <button onclick="showTab('health')" id="nav-health" class="nav-btn w-full text-left px-3 py-1.5 rounded text-xs text-[#8b9bb4] hover:text-white">11. System Health</button>
+      <button onclick="showTab('audit')" id="nav-audit" class="nav-btn w-full text-left px-3 py-1.5 rounded text-xs text-[#8b9bb4] hover:text-white">12. Audit History</button>
+    </aside>
+
+    <main class="flex-1 p-6 max-w-7xl space-y-6">
+      <section id="tab-overview" class="space-y-5">
+        <div><h1 class="text-xl font-semibold">Research Overview</h1><p class="text-xs text-[#8b9bb4]">Metrics reflect persisted SQLite/PostgreSQL &amp; Parquet artifacts only.</p></div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="panel p-4"><div class="text-xs text-[#8b9bb4]">Versioned Datasets</div><div class="text-2xl font-semibold mono mt-1" id="ov-datasets">0</div></div>
+          <div class="panel p-4"><div class="text-xs text-[#8b9bb4]">Tracked Experiments</div><div class="text-2xl font-semibold mono mt-1" id="ov-experiments">0</div></div>
+          <div class="panel p-4"><div class="text-xs text-[#8b9bb4]">Registered Models</div><div class="text-2xl font-semibold mono mt-1" id="ov-models">0</div></div>
+          <div class="panel p-4"><div class="text-xs text-[#8b9bb4]">Classified Events</div><div class="text-2xl font-semibold mono mt-1" id="ov-events">0</div></div>
+        </div>
+        <div class="panel p-4"><h2 class="text-sm font-semibold mb-2">Recent Experiments</h2><div id="ov-exp-table" class="overflow-x-auto text-xs">Loading...</div></div>
+      </section>
+
+      <section id="tab-market" class="hidden space-y-5">
+        <div><h1 class="text-xl font-semibold">Indian Market Observatory</h1><p class="text-xs text-[#8b9bb4]">NSE session clock, benchmark tickers, sector breakdown, and survivorship bias warnings.</p></div>
+        <div id="mkt-content" class="panel p-4 text-xs">Loading market observatory...</div>
+      </section>
+
+      <section id="tab-intelligence" class="hidden space-y-5">
+        <div><h1 class="text-xl font-semibold">Event Intelligence &amp; Source Disagreement</h1><p class="text-xs text-[#8b9bb4]">14-class taxonomy, primary vs secondary reliability tiers, novelty clustering, and event-vs-publication timestamps.</p></div>
+        <div class="panel p-4 space-y-3">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <input id="evt-title" type="text" placeholder="e.g. TCS Q3 net profit beats estimates on strong cloud order book" class="md:col-span-2 bg-[#0b0e14] border border-[#252f42] rounded px-3 py-2 text-sm">
+            <select id="evt-source" class="bg-[#0b0e14] border border-[#252f42] rounded px-3 py-2 text-sm">
+              <option value="nse_exchange">NSE Exchange Filing (Primary)</option>
+              <option value="rbi">RBI Official Release (Primary)</option>
+              <option value="reuters">Reuters (Secondary Press)</option>
+              <option value="economic_times">Economic Times (Secondary Press)</option>
+              <option value="google_rss">Google RSS (Aggregator)</option>
+            </select>
+          </div>
+          <button onclick="classifyEvent()" class="px-4 py-2 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">Classify, Analyze Novelty &amp; Persist</button>
+          <pre id="evt-result" class="text-xs mono text-[#8b9bb4] overflow-x-auto"></pre>
+        </div>
+        <div class="panel p-4" id="evt-disagreement">Loading disagreement summary...</div>
+        <div class="panel p-4"><div id="evt-list" class="overflow-x-auto text-xs">Loading events...</div></div>
+      </section>
+
+      <section id="tab-research" class="hidden space-y-5">
+        <div><h1 class="text-xl font-semibold">Quantitative Research Lab</h1><p class="text-xs text-[#8b9bb4]">Chronological train/validation evaluation with purge gap vs majority baseline.</p></div>
+        <div class="panel p-4 space-y-4">
+          <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+            <div><label class="text-xs text-[#8b9bb4]">Symbol</label><input id="hyp-symbol" value="RELIANCE.NS" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 mono text-xs"></div>
+            <div><label class="text-xs text-[#8b9bb4]">Days</label><input id="hyp-days" type="number" value="220" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 mono text-xs"></div>
+            <div><label class="text-xs text-[#8b9bb4]">Horizon</label><input id="hyp-horizon" type="number" value="5" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 mono text-xs"></div>
+            <div><label class="text-xs text-[#8b9bb4]">Model</label><select id="hyp-model" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 text-xs"><option value="logistic_regression">Logistic Regression (L2)</option><option value="random_forest">Random Forest Stumps</option><option value="gradient_boosting">Gradient Boosted Stumps</option></select></div>
+            <div><label class="text-xs text-[#8b9bb4]">Feed</label><select id="hyp-mock" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 text-xs"><option value="true">Sample Synthetic Feed</option><option value="false">Yahoo Finance (NSE)</option></select></div>
+          </div>
+          <button onclick="runHypothesisExperiment()" class="px-4 py-2 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">Run Chronological Hypothesis Evaluation</button>
+          <div id="hyp-output" class="text-xs space-y-3"></div>
+        </div>
+      </section>
+
+      <section id="tab-statistics" class="hidden space-y-5">
+        <div><h1 class="text-xl font-semibold">Statistical &amp; Econometric Analysis</h1><p class="text-xs text-[#8b9bb4]">Descriptive normality, MacKinnon ADF stationarity, Ljung-Box autocorrelation, and Engle-Granger cointegration.</p></div>
+        <div class="panel p-4 space-y-4">
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div><label class="text-xs text-[#8b9bb4]">Series Symbol</label><input id="st-symbol" value="RELIANCE.NS" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 mono text-xs"></div>
+            <div><label class="text-xs text-[#8b9bb4]">Pair Counterpart</label><input id="st-symbol-b" value="TCS.NS" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 mono text-xs"></div>
+            <div><label class="text-xs text-[#8b9bb4]">Lookback Days</label><input id="st-days" type="number" value="200" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 mono text-xs"></div>
+            <div><label class="text-xs text-[#8b9bb4]">Feed</label><select id="st-mock" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 text-xs"><option value="true">Sample Synthetic</option><option value="false">Yahoo Finance</option></select></div>
+          </div>
+          <div class="flex gap-3">
+            <button onclick="runSeriesStats()" class="px-4 py-2 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">Run Stationarity &amp; ACF</button>
+            <button onclick="runCoint()" class="px-4 py-2 rounded bg-[#1f293d] hover:bg-[#2a3852] text-white text-xs font-semibold">Run Engle-Granger Pair Test</button>
+          </div>
+          <div id="st-output" class="text-xs"></div>
+        </div>
+      </section>
+
+      <section id="tab-models" class="hidden space-y-5">
+        <div><h1 class="text-xl font-semibold">Model Laboratory &amp; SHA-256 Registry</h1><p class="text-xs text-[#8b9bb4]">Out-of-sample AUC lift vs baseline, Brier score, ECE, and artifact SHA-256 verification status.</p></div>
+        <div class="panel p-4" id="mdl-table">Loading models...</div>
+      </section>
+
+      <section id="tab-experiments" class="hidden space-y-5">
+        <div><h1 class="text-xl font-semibold">Experiment Registry</h1><p class="text-xs text-[#8b9bb4]">Immutable comparison preserving negative and inconclusive findings alongside git commit hashes.</p></div>
+        <div class="panel p-4" id="exp-full-table">Loading experiment registry...</div>
+      </section>
+
+      <section id="tab-backtest" class="hidden space-y-5">
+        <div><h1 class="text-xl font-semibold">Historical Simulation &amp; Vectorized Sweeps</h1><p class="text-xs text-[#8b9bb4]">Walk-forward `next_open` backtesting vs benchmark, cost sensitivity grid, regime attribution, and Vectorized EMA sweep.</p></div>
+        <div class="panel p-4 space-y-4">
+          <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+            <div><label class="text-xs text-[#8b9bb4]">Symbol</label><input id="bt-symbol" value="RELIANCE.NS" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 mono text-xs"></div>
+            <div><label class="text-xs text-[#8b9bb4]">Strategy</label><select id="bt-strategy" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 text-xs"><option value="trend_following">Trend Following</option><option value="momentum_breakout">Momentum Breakout</option><option value="mean_reversion">Mean Reversion</option><option value="volatility_breakout">Volatility Breakout</option><option value="vwap_reversion">VWAP Reversion</option></select></div>
+            <div><label class="text-xs text-[#8b9bb4]">Days</label><input id="bt-days" type="number" value="220" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 mono text-xs"></div>
+            <div><label class="text-xs text-[#8b9bb4]">Fill</label><select id="bt-timing" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 text-xs"><option value="next_open">Next Bar Open</option><option value="close">Bar Close</option></select></div>
+            <div><label class="text-xs text-[#8b9bb4]">Feed</label><select id="bt-mock" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 text-xs"><option value="true">Sample Synthetic</option><option value="false">Yahoo Finance</option></select></div>
+          </div>
+          <button onclick="runBacktestLab()" class="px-4 py-2 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">Run Event &amp; Vectorized Simulation</button>
+          <div id="bt-chart" class="w-full"></div>
+          <div id="bt-output" class="space-y-4"></div>
+        </div>
+      </section>
+
+      <section id="tab-observatory" class="hidden space-y-5">
+        <div><h1 class="text-xl font-semibold">Data Observatory</h1><p class="text-xs text-[#8b9bb4]">Provider reliability, dataset checksums, jump outlier alerts, missingness %, and staleness.</p></div>
+        <div class="panel p-4" id="obs-providers">Loading providers...</div>
+        <div class="panel p-4" id="obs-datasets">Loading datasets...</div>
+      </section>
+
+      <section id="tab-reports" class="hidden space-y-5">
+        <div><h1 class="text-xl font-semibold">Research Reports &amp; Reproducibility Manifest</h1><p class="text-xs text-[#8b9bb4]">Runtime software versions, Git commit hash, and epistemic compliance summary.</p></div>
+        <div class="panel p-4" id="rep-content">Loading reproducibility manifest...</div>
+      </section>
+
+      <section id="tab-health" class="hidden space-y-5">
+        <div><h1 class="text-xl font-semibold">System Health &amp; Execution Safeguards</h1><p class="text-xs text-[#8b9bb4]">Research-mode locks, metadata SQL dialect, Parquet/DuckDB status, and rate limits.</p></div>
+        <div class="panel p-4" id="hlth-content">Loading health telemetry...</div>
+      </section>
+
+      <section id="tab-audit" class="hidden space-y-5">
+        <div><h1 class="text-xl font-semibold">Audit History &amp; Risk Vetoes</h1><p class="text-xs text-[#8b9bb4]">Immutable deterministic risk gate logs and dataset version lineage.</p></div>
+        <div class="panel p-4" id="aud-decisions">Loading audit logs...</div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const tabs = ['overview','market','intelligence','research','statistics','models','experiments','backtest','observatory','reports','health','audit'];
+    function esc(v) {
+      return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    }
+    function authHeaders() {
+      const h = {'Content-Type': 'application/json'};
+      const tok = (document.getElementById('api-token-input').value || '').trim();
+      if (tok) h['Authorization'] = 'Bearer ' + tok;
+      return h;
+    }
+    function showTab(name) {
+      tabs.forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+        document.getElementById('nav-' + t).classList.toggle('active', t === name);
+      });
+      if (name === 'overview') loadOverview();
+      if (name === 'market') loadMarket();
+      if (name === 'intelligence') loadEvents();
+      if (name === 'models') loadModels();
+      if (name === 'experiments') loadExperiments();
+      if (name === 'observatory') loadObservatory();
+      if (name === 'reports') loadReports();
+      if (name === 'health') loadHealth();
+      if (name === 'audit') loadAudit();
+    }
+    function renderLineSvg(seriesA, seriesB, labelA, labelB) {
+      if (!seriesA || seriesA.length < 2) return '';
+      const all = seriesB && seriesB.length ? seriesA.concat(seriesB) : seriesA;
+      const mn = Math.min(...all), mx = Math.max(...all);
+      const span = Math.max(1e-6, mx - mn), W = 680, H = 180, P = 16;
+      const toPts = arr => arr.map((v, i) => {
+        const x = P + (i / Math.max(1, arr.length - 1)) * (W - 2 * P);
+        const y = H - P - ((v - mn) / span) * (H - 2 * P);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      const bLine = (seriesB && seriesB.length > 1) ? `<polyline fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="4 3" points="${toPts(seriesB)}"/>` : '';
+      return `<div class="panel p-3"><div class="text-xs text-[#8b9bb4] mb-1">${esc(labelA)} (solid blue) vs ${esc(labelB)} (dashed grey) | Range: ${mn.toFixed(0)} - ${mx.toFixed(0)}</div><svg viewBox="0 0 ${W} ${H}" class="w-full h-44 bg-[#0b0e14] rounded">${bLine}<polyline fill="none" stroke="#38bdf8" stroke-width="2" points="${toPts(seriesA)}"/></svg></div>`;
+    }
+    async function loadOverview() {
+      const r = await fetch('/api/research/overview');
+      const d = await r.json();
+      document.getElementById('hdr-time').textContent = 'IST ' + esc((d.timestamp_ist || '').slice(11, 19));
+      document.getElementById('hdr-mode-badge').textContent = d.system.research_mode ? 'RESEARCH_MODE' : 'PRODUCTION_MODE';
+      document.getElementById('hdr-exec-guard').textContent = d.system.allow_live_execution ? 'Live Exec: ENABLED' : 'Live Trading: LOCKED';
+      document.getElementById('hdr-storage').textContent = `Store: ${esc(d.system.storage.metadata_backend)} / ${esc(d.system.storage.analytical_engine)} (${esc(d.system.storage.dataset_format)})`;
+      document.getElementById('ov-datasets').textContent = d.counts.datasets;
+      document.getElementById('ov-experiments').textContent = d.counts.experiments;
+      document.getElementById('ov-models').textContent = d.counts.registered_models;
+      document.getElementById('ov-events').textContent = d.counts.events;
+      const exps = d.latest_experiments || [];
+      document.getElementById('ov-exp-table').innerHTML = exps.length ? `<table><thead><tr><th>Experiment</th><th>Dataset</th><th>Summary</th><th>Status</th></tr></thead><tbody>${
+        exps.map(e => `<tr><td class="mono">${esc(e.experiment_name)}</td><td class="mono">${esc(e.dataset_version)}</td><td>${esc(e.results_summary)}</td><td class="mono">${esc(e.epistemic_status)}</td></tr>`).join('')
+      }</tbody></table>` : '<div class="text-[#8b9bb4]">No persisted experiments yet.</div>';
+    }
+    async function loadMarket() {
+      const r = await fetch('/api/research/market-observatory');
+      const d = await r.json();
+      document.getElementById('mkt-content').innerHTML = `<div class="space-y-3"><div class="mono">Market Open: <b>${d.is_market_open}</b> | Entry Allowed: <b>${d.is_entry_allowed}</b></div><div><b>Survivorship Audit:</b> ${esc((d.survivorship_audit.warnings || []).join(' '))}</div><div><b>Merged/Delisted Tracked:</b> <span class="mono">${esc((d.survivorship_audit.delisted_or_merged_in_window || []).join(', '))}</span></div><div><b>Benchmarks:</b> <span class="mono">${esc(JSON.stringify(d.benchmark_indices))}</span></div></div>`;
+    }
+    async function loadEvents() {
+      const r = await fetch('/api/research/intelligence');
+      const d = await r.json();
+      const dis = d.disagreement_summary || {};
+      document.getElementById('evt-disagreement').innerHTML = `<div class="text-xs mono">Events: ${dis.count || 0} | Spread: ${dis.sentiment_spread || 0} | Disputed: ${dis.disputed} | ${esc(dis.epistemic_caveat || '')}</div>`;
+      const evs = d.events || [];
+      document.getElementById('evt-list').innerHTML = evs.length ? `<table><thead><tr><th>Pub Time</th><th>Company</th><th>Category</th><th>Sentiment</th><th>Reliability</th><th>Description</th></tr></thead><tbody>${
+        evs.map(e => `<tr><td class="mono">${esc((e.publication_timestamp||'').slice(0,16))}</td><td class="mono">${esc(e.company_id)}</td><td class="mono">${esc(e.event_category)}</td><td class="mono">${Number(e.sentiment_score).toFixed(2)}</td><td class="mono">${Number(e.source_reliability).toFixed(2)}</td><td>${esc(e.event_description)}</td></tr>`).join('')
+      }</tbody></table>` : '<div class="text-[#8b9bb4]">No stored events yet.</div>';
+    }
+    async function classifyEvent() {
+      const r = await fetch('/api/research/intelligence/classify', {
+        method:'POST', headers: authHeaders(),
+        body: JSON.stringify({title: document.getElementById('evt-title').value, source: document.getElementById('evt-source').value, persist: true})
+      });
+      const d = await r.json();
+      document.getElementById('evt-result').textContent = JSON.stringify(d, null, 2);
+      loadEvents();
+    }
+    async function runHypothesisExperiment() {
+      const out = document.getElementById('hyp-output');
+      out.innerHTML = '<div class="text-[#8b9bb4]">Running chronological split & calibration...</div>';
+      const r = await fetch('/api/research/hypothesis/evaluate', {
+        method:'POST', headers: authHeaders(),
+        body: JSON.stringify({
+          symbol: document.getElementById('hyp-symbol').value,
+          days: Number(document.getElementById('hyp-days').value),
+          horizon_bars: Number(document.getElementById('hyp-horizon').value),
+          model_family: document.getElementById('hyp-model').value,
+          use_mock: document.getElementById('hyp-mock').value === 'true'
+        })
+      });
+      const d = await r.json();
+      if (!r.ok) { out.innerHTML = `<div class="text-red-400">${esc(d.detail || 'Error')}</div>`; return; }
+      const m = d.model_metadata.metrics || {};
+      const t = d.conditional_return_test.welch_t_test || {};
+      out.innerHTML = `<div class="p-3 bg-[#0b0e14] border border-[#252f42] rounded space-y-2"><div class="mono text-sky-400">${esc(d.data_source_type)} | ${esc(d.experiment.experiment_id)}</div><div>${esc(d.experiment.results_summary)}</div><div class="mono">ROC-AUC: ${Number(m.roc_auc||0.5).toFixed(4)} | Baseline: ${Number(m.baseline_roc_auc||0.5).toFixed(4)} | Welch p: ${t.p_value}</div></div>`;
+    }
+    async function runSeriesStats() {
+      const out = document.getElementById('st-output');
+      out.innerHTML = 'Running econometric diagnostics...';
+      const r = await fetch('/api/research/statistics/series', {
+        method:'POST', headers: authHeaders(),
+        body: JSON.stringify({symbol: document.getElementById('st-symbol').value, days: Number(document.getElementById('st-days').value), use_mock: document.getElementById('st-mock').value === 'true'})
+      });
+      const d = await r.json();
+      out.innerHTML = `<pre class="mono text-xs overflow-x-auto">${esc(JSON.stringify(d, null, 2))}</pre>`;
+    }
+    async function runCoint() {
+      const out = document.getElementById('st-output');
+      out.innerHTML = 'Running Engle-Granger cointegration...';
+      const r = await fetch('/api/research/cointegration', {
+        method:'POST', headers: authHeaders(),
+        body: JSON.stringify({symbol_a: document.getElementById('st-symbol').value, symbol_b: document.getElementById('st-symbol-b').value, days: Number(document.getElementById('st-days').value), use_mock: document.getElementById('st-mock').value === 'true'})
+      });
+      const d = await r.json();
+      out.innerHTML = `<pre class="mono text-xs overflow-x-auto">${esc(JSON.stringify(d, null, 2))}</pre>`;
+    }
+    async function loadModels() {
+      const r = await fetch('/api/research/models');
+      const d = await r.json();
+      const models = d.models || [];
+      document.getElementById('mdl-table').innerHTML = models.length ? `<table><thead><tr><th>Model ID</th><th>Family</th><th>ROC-AUC</th><th>Lift vs Base</th><th>Brier</th><th>Artifact SHA</th></tr></thead><tbody>${
+        models.map(m => `<tr><td class="mono">${esc(m.model_id)}</td><td class="mono">${esc(m.model_family)}</td><td class="mono">${(m.metrics.roc_auc??0).toFixed(4)}</td><td class="mono">${(m.metrics.auc_lift_over_baseline??0).toFixed(4)}</td><td class="mono">${(m.calibration_metrics.brier_score??0).toFixed(4)}</td><td class="mono">${esc((m.artifact_sha256||'meta-only').slice(0,12))}</td></tr>`).join('')
+      }</tbody></table>` : '<div class="text-xs text-[#8b9bb4]">No registered models yet.</div>';
+    }
+    async function loadExperiments() {
+      const r = await fetch('/api/research/experiments');
+      const d = await r.json();
+      const exps = d.experiments || [];
+      document.getElementById('exp-full-table').innerHTML = exps.length ? `<table><thead><tr><th>ID</th><th>Experiment</th><th>Dataset</th><th>Summary</th><th>Seed</th></tr></thead><tbody>${
+        exps.map(e => `<tr><td class="mono">${esc(e.experiment_id)}</td><td>${esc(e.experiment_name)}</td><td class="mono">${esc(e.dataset_version)}</td><td>${esc(e.results_summary)}</td><td class="mono">${e.random_seed}</td></tr>`).join('')
+      }</tbody></table>` : '<div class="text-xs text-[#8b9bb4]">No tracked experiments yet.</div>';
+    }
+    async function runBacktestLab() {
+      const out = document.getElementById('bt-output'), chart = document.getElementById('bt-chart');
+      out.innerHTML = '<div class="text-xs text-[#8b9bb4]">Executing walk-forward & vectorized simulation...</div>';
+      const r = await fetch('/api/research/backtest/run', {
+        method:'POST', headers: authHeaders(),
+        body: JSON.stringify({
+          symbol: document.getElementById('bt-symbol').value,
+          strategy: document.getElementById('bt-strategy').value,
+          days: Number(document.getElementById('bt-days').value),
+          execution_timing: document.getElementById('bt-timing').value,
+          use_mock: document.getElementById('bt-mock').value === 'true'
+        })
+      });
+      const d = await r.json();
+      if (!r.ok) { out.innerHTML = `<div class="text-red-400 text-xs">${esc(d.detail || 'Simulation failed')}</div>`; return; }
+      const b = d.backtest;
+      chart.innerHTML = renderLineSvg(b.equity_curve, b.benchmark_curve, 'Strategy Net Equity', 'Buy & Hold Benchmark');
+      out.innerHTML = `<div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mono"><div>Return: ${b.return_pct}%</div><div>Benchmark: ${b.benchmark_return_pct}%</div><div>Max DD: ${b.max_drawdown_pct}%</div><div>Costs: ₹${b.total_statutory_costs}</div></div><div class="text-xs font-semibold pt-2">Vectorized EMA Grid</div><table><thead><tr><th>Fast</th><th>Slow</th><th>Return %</th><th>Sharpe</th><th>Max DD %</th></tr></thead><tbody>${
+        (d.vectorized_ema_sweep||[]).map(x => `<tr><td class="mono">${x.fast_window}</td><td class="mono">${x.slow_window}</td><td class="mono">${x.return_pct}%</td><td class="mono">${x.sharpe_ratio}</td><td class="mono">${x.max_drawdown_pct}%</td></tr>`).join('')
+      }</tbody></table>`;
+    }
+    async function loadObservatory() {
+      const r = await fetch('/api/research/observatory');
+      const d = await r.json();
+      document.getElementById('obs-providers').innerHTML = `<pre class="mono text-xs">${esc(JSON.stringify(d.providers, null, 2))}</pre>`;
+      document.getElementById('obs-datasets').innerHTML = `<table><thead><tr><th>Version</th><th>Symbol</th><th>Provider</th><th>Rows</th><th>Jump Outliers</th><th>SHA-256</th></tr></thead><tbody>${
+        (d.recent_datasets||[]).map(x => `<tr><td class="mono">${esc(x.dataset_version)}</td><td class="mono">${esc(x.symbol)}</td><td class="mono">${esc(x.provider)}</td><td class="mono">${x.row_count}</td><td class="mono">${x.quality?.outlier_jump_count ?? 0}</td><td class="mono">${esc((x.checksum_sha256||'').slice(0,12))}</td></tr>`).join('')
+      }</tbody></table>`;
+    }
+    async function loadReports() {
+      const r = await fetch('/api/research/reports');
+      const d = await r.json();
+      document.getElementById('rep-content').innerHTML = `<pre class="mono text-xs overflow-x-auto">${esc(JSON.stringify(d.environment_manifest, null, 2))}</pre>`;
+    }
+    async function loadHealth() {
+      const r = await fetch('/api/research/health');
+      const d = await r.json();
+      document.getElementById('hlth-content').innerHTML = `<pre class="mono text-xs overflow-x-auto">${esc(JSON.stringify(d, null, 2))}</pre>`;
+    }
+    async function loadAudit() {
+      const r = await fetch('/api/research/audit');
+      const d = await r.json();
+      document.getElementById('aud-decisions').innerHTML = `<pre class="mono text-xs overflow-x-auto">${esc(JSON.stringify(d, null, 2))}</pre>`;
+    }
+    loadOverview();
+  </script>
+</body>
+</html>

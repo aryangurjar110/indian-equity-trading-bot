@@ -4,23 +4,31 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
-import numpy as np
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Dict, Optional
+
 import pandas as pd
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from apexquant.api.security import verify_api_access
+from apexquant.backtesting import VectorizedPortfolioEngine
+from apexquant.core.versioning import get_environment_manifest
+from apexquant.intelligence import analyze_sentiment_disagreement, assess_event_novelty_and_analogs
+from apexquant.market import NSE_BENCHMARK_INDICES, NSE_SECTOR_MAP, PointInTimeUniverse
+from apexquant.observability import collect_system_health
 
 from ..backtest import BacktestEngine, BacktestResearchSuite, ChronologicalSplitter
 from ..config import settings
-from ..core.research_models import EpistemicStatus, HypothesisSpec, VerificationStatus
+from ..core.research_models import EpistemicStatus, VerificationStatus
 from ..data_platform import MarketDataPipeline
 from ..features import FEATURE_VERSION, QuantFeatureEngine
 from ..intelligence import EventIntelligenceEngine
-from ..market_data.calendar import IST, IndianMarketCalendar
+from ..market_data.calendar import IndianMarketCalendar
 from ..market_data.mock_live_source import MockMarketDataSource
 from ..market_data.yfinance_source import YFinanceSource
 from ..models import (
+    BaseQuantModel,
     GradientBoostedClassifier,
     LogisticRegressionModel,
     MajorityClassBaseline,
@@ -166,18 +174,19 @@ def research_observability() -> Dict[str, Any]:
 
 @research_router.get("/intelligence")
 def list_intelligence_events(symbol: Optional[str] = None, category: Optional[str] = None, limit: int = 50) -> Dict[str, Any]:
-    """Market Intelligence: stored classified company & macro events."""
+    """Market Intelligence: stored classified events + source-tier sentiment disagreement summary."""
     ctx = get_research_context()
     items = ctx.metadata_store.list_events(symbol=symbol, category=category, limit=limit)
     return {
         "count": len(items),
+        "disagreement_summary": analyze_sentiment_disagreement(items),
         "events": [i.model_dump() for i in items],
     }
 
 
-@research_router.post("/intelligence/classify")
+@research_router.post("/intelligence/classify", dependencies=[Depends(verify_api_access)])
 def classify_intelligence_event(req: ClassifyEventRequest) -> Dict[str, Any]:
-    """Classifies raw financial text into structured event taxonomy with deduplication."""
+    """Classifies raw financial text, assesses novelty & historical analogs, and persists."""
     ctx = get_research_context()
     rec = ctx.event_engine.process_raw_item(
         title=req.title,
@@ -187,13 +196,15 @@ def classify_intelligence_event(req: ClassifyEventRequest) -> Dict[str, Any]:
         earnings_surprise_pct=req.earnings_surprise_pct,
         verification_status=VerificationStatus.UNVERIFIED,
     )
+    prior = ctx.metadata_store.list_events(symbol=rec.company_id, limit=100)
+    novelty = assess_event_novelty_and_analogs(rec, prior)
     saved = 0
     if req.persist:
         saved = ctx.metadata_store.save_events([rec])
-    return {"event": rec.model_dump(), "persisted_new": saved == 1}
+    return {"event": rec.model_dump(), "persisted_new": saved == 1, "novelty": novelty}
 
 
-@research_router.post("/hypothesis/evaluate")
+@research_router.post("/hypothesis/evaluate", dependencies=[Depends(verify_api_access)])
 def evaluate_hypothesis(req: RunHypothesisRequest) -> Dict[str, Any]:
     """Runs an end-to-end chronological quantitative experiment comparing model vs baseline."""
     ctx = get_research_context()
@@ -235,6 +246,7 @@ def evaluate_hypothesis(req: RunHypothesisRequest) -> Dict[str, Any]:
     if len(X_tr) < 25 or len(X_eval) < 20:
         raise HTTPException(status_code=422, detail="Insufficient split observations after purge gap.")
 
+    model: BaseQuantModel
     if req.model_family == "random_forest":
         model = RandomForestStumpsClassifier(seed=req.seed)
     elif req.model_family == "gradient_boosting":
@@ -303,7 +315,7 @@ def evaluate_hypothesis(req: RunHypothesisRequest) -> Dict[str, Any]:
     }
 
 
-@research_router.post("/cointegration")
+@research_router.post("/cointegration", dependencies=[Depends(verify_api_access)])
 def run_cointegration_study(req: RunCointegrationRequest) -> Dict[str, Any]:
     """Runs Engle-Granger residual stationarity cointegration test on two series."""
     ctx = get_research_context()
@@ -341,7 +353,7 @@ def list_models() -> Dict[str, Any]:
     return {"models": [m.model_dump() for m in ctx.metadata_store.list_models(limit=100)]}
 
 
-@research_router.post("/backtest/run")
+@research_router.post("/backtest/run", dependencies=[Depends(verify_api_access)])
 def run_research_backtest(req: RunBacktestRequest) -> Dict[str, Any]:
     """Executes chronological simulation with benchmark comparison, sensitivity sweep, and regime attribution."""
     ctx = get_research_context()
@@ -366,12 +378,83 @@ def run_research_backtest(req: RunBacktestRequest) -> Dict[str, Any]:
     walk_forward = suite.run_walk_forward_oos(strat, req.symbol, bars, n_windows=3, warmup_bars=50)
     regime_breakdown = suite.analyze_regime_performance(req.symbol, bars, res["equity_curve"], min_lookback=50)
 
+    px_df = pd.DataFrame({req.symbol: [float(b.close) for b in bars]}, index=[b.timestamp for b in bars])
+    vec_engine = VectorizedPortfolioEngine(initial_capital=req.initial_capital, one_way_cost_and_slippage_bps=8.0)
+    vec_sweep = vec_engine.run_ema_crossover_grid(px_df, fast_windows=[5, 10, 20], slow_windows=[20, 50])
+
     return {
         "data_source_type": "SAMPLE_SYNTHETIC_DATA" if req.use_mock else "OBSERVED_YFINANCE_DATA",
         "backtest": res,
         "sensitivity": sensitivity,
         "walk_forward": walk_forward,
         "regime_attribution": regime_breakdown,
+        "vectorized_ema_sweep": vec_sweep,
+    }
+
+
+class RunSeriesStatsRequest(BaseModel):
+    symbol: str = "RELIANCE.NS"
+    days: int = Field(default=200, ge=60, le=750)
+    use_mock: bool = True
+
+
+@research_router.get("/market-observatory")
+def indian_market_observatory() -> Dict[str, Any]:
+    """Indian Market Observatory: NSE session status, benchmark indices, sectors, and survivorship audit."""
+    now_ist = IndianMarketCalendar.now_ist()
+    uni = PointInTimeUniverse()
+    return {
+        "timestamp_ist": now_ist.isoformat(),
+        "is_market_open": IndianMarketCalendar.is_market_open(now_ist),
+        "is_entry_allowed": IndianMarketCalendar.is_entry_allowed(now_ist),
+        "benchmark_indices": NSE_BENCHMARK_INDICES,
+        "sector_counts": {sec: sum(1 for v in NSE_SECTOR_MAP.values() if v == sec) for sec in sorted(set(NSE_SECTOR_MAP.values()))},
+        "survivorship_audit": uni.survivorship_audit(date(2020, 1, 1), now_ist.date()),
+    }
+
+
+@research_router.post("/statistics/series", dependencies=[Depends(verify_api_access)])
+def analyze_return_series(req: RunSeriesStatsRequest) -> Dict[str, Any]:
+    """Computes descriptive normality, ADF stationarity, Ljung-Box ACF, and volatility clustering diagnostics."""
+    ctx = get_research_context()
+    end_dt = IndianMarketCalendar.now_ist()
+    start_dt = end_dt - timedelta(days=req.days)
+    priority = ["mock_synthetic"] if req.use_mock else ["yfinance", "mock_synthetic"]
+    df, prov, qual = ctx.data_pipeline.ingest_ohlcv(
+        symbol=req.symbol, start_date=start_dt, end_date=end_dt, provider_priority=priority, persist=False
+    )
+    if df.empty or len(df) < 35:
+        raise HTTPException(status_code=422, detail=f"Insufficient OHLCV observations for {req.symbol}.")
+    rets = df["close"].astype(float).pct_change().dropna().to_numpy()
+    return {
+        "data_source_type": "SAMPLE_SYNTHETIC_DATA" if req.use_mock else "OBSERVED_YFINANCE_DATA",
+        "symbol": req.symbol,
+        "provider": prov.provider,
+        "descriptive": ctx.stats_engine.descriptive_statistics(rets, name=f"{req.symbol}_ret_1"),
+        "adf_returns": ctx.stats_engine.adf_stationarity_test(rets, lags=2),
+        "adf_prices": ctx.stats_engine.adf_stationarity_test(df["close"].astype(float).to_numpy(), lags=2),
+        "autocorrelation": ctx.stats_engine.autocorrelation_analysis(rets, max_lag=10),
+        "volatility": ctx.stats_engine.volatility_analysis(rets),
+    }
+
+
+@research_router.get("/health")
+def research_system_health() -> Dict[str, Any]:
+    """Returns live system health, security posture, storage dialect, and environment manifest."""
+    ctx = get_research_context()
+    return collect_system_health(ctx.data_pipeline, ctx.metadata_store)
+
+
+@research_router.get("/reports")
+def research_reports_summary() -> Dict[str, Any]:
+    """Generates transparent reproducibility summary across experiments, models, and limitations."""
+    ctx = get_research_context()
+    return {
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "epistemic_standard": "Correlations/models never imply causation; historical backtests never guarantee future profit.",
+        "environment_manifest": get_environment_manifest(repo_root=settings.project_root),
+        "experiments": ctx.experiment_tracker.compare_experiments()[:20],
+        "models": [m.model_dump() for m in ctx.metadata_store.list_models(limit=20)],
     }
 
 

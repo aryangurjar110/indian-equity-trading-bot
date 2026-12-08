@@ -3,8 +3,8 @@
 import pytest
 from pydantic import ValidationError
 
-from indian_equity_agent.ai_engine.schema import GeminiAnalysisResponse
 from indian_equity_agent.ai_engine.gemini_analyst import GeminiMarketAnalyst
+from indian_equity_agent.ai_engine.schema import GeminiAnalysisResponse
 
 
 def test_ai_schema_valid():

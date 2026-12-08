@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import time
 from datetime import datetime, timedelta
-from typing import List, Optional, Tuple, Dict
-import yfinance as yf
+from typing import Dict, List, Optional, Tuple
+
 import pandas as pd
-from ..core.models import Bar, Tick, Instrument
+import yfinance as yf
+
 from ..core.exceptions import DataValidationError
+from ..core.models import Bar, Instrument, Tick
 from .base_source import MarketDataSource
 from .calendar import IndianMarketCalendar
 

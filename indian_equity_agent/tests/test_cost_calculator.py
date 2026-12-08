@@ -1,7 +1,7 @@
 """Unit tests for Indian statutory costs and taxes calculator (Groww NSE tariff)."""
 
-from indian_equity_agent.execution.cost_calculator import IndianCostCalculator
 from indian_equity_agent.core.models import OrderSide, ProductType
+from indian_equity_agent.execution.cost_calculator import IndianCostCalculator
 
 
 def test_cost_calculator_intraday_mis():

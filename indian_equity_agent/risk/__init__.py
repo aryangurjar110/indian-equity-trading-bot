@@ -4,17 +4,17 @@ from .engine import RiskEngine
 from .kill_switch import KillSwitch
 from .position_sizer import PositionSizer
 from .rules import (
-    RiskRule,
+    CashSufficiencyRule,
+    CircuitLimitRule,
+    DuplicateOrderRule,
     KillSwitchRule,
     MarketSessionRule,
     MaxDailyLossRule,
     MaxDrawdownRule,
     MaxOpenPositionsRule,
-    DuplicateOrderRule,
-    MaxPositionSizeRule,
     MaxPortfolioExposureRule,
-    CircuitLimitRule,
-    CashSufficiencyRule,
+    MaxPositionSizeRule,
+    RiskRule,
 )
 
 __all__ = [

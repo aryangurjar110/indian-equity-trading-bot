@@ -1,20 +1,21 @@
 # SECURITY POLICY — ApexQuant
 
 ## 1. Secrets & Credential Isolation
-- **Environment Only**: API keys (`GEMINI_API_KEY`, `GROWW_API_KEY`, `GROWW_API_SECRET`, `GROWW_ACCESS_TOKEN`, `KITE_*`, `POSTGRES_DSN`, `APEXQUANT_API_TOKEN`) are strictly read from environment variables or `.env` (excluded via `.gitignore`). Never commit credentials to Git.
-- **No Key Fragment Leakage**: `/api/settings` returns only `"Configured"` / boolean availability flags—never partial key prefixes or suffixes.
-- **Log Redaction**: `core/logging_utils.py` installs `SecretRedactingFilter` on the `indian_equity_agent` logger hierarchy to scrub `Bearer ...`, `token ...`, `api_key=...`, `access_token=...`, and passwords before disk/JSON persistence.
+- **Environment Only**: API keys (`GEMINI_API_KEY`, `GROWW_API_KEY`, `GROWW_API_SECRET`, `GROWW_ACCESS_TOKEN`, `KITE_*`, `POSTGRES_DSN`, `APEXQUANT_API_TOKEN`) are loaded strictly from environment variables or `.env` (excluded via `.gitignore`). Never commit credentials to Git.
+- **No Key Fragment Leakage**: `/api/settings` returns only `"Configured"` / boolean availability flags.
+- **Log Redaction**: `src/apexquant/core/logging.py` installs `SecretRedactingFilter` on `apexquant` and `indian_equity_agent` logger hierarchies to scrub bearer tokens, API keys, and passwords before persistence.
 
-## 2. Execution & Operational Safeguards
-- **Research Default Non-Execution**: `ResearchConfig` defaults to `RESEARCH_MODE=true` and `ALLOW_LIVE_EXECUTION=false`. FastAPI startup (`web/app.py`) does NOT auto-launch live broker bots or force `BROKER_TYPE=groww`. Both `AutonomousTraderService.start()` and deterministic `RiskEngine` (`ResearchExecutionGuardRule`) reject live brokerage execution unless explicitly enabled.
-- **CORS & Authentication**:
-  - `CORSMiddleware` restricts origins via `CORS_ALLOWED_ORIGINS` instead of unrestricted wildcards (`allow_origins=["*"]` with credentials).
-  - State-mutating HTTP routes (`/api/trader/start`, `/api/trader/stop`, `/api/settings/save`, `/api/kill-switch`, `/api/positions/close*`) verify Bearer tokens via `_verify_api_access` whenever `APEXQUANT_API_TOKEN` is configured.
-- **Safe Error Handling**: `/api/status` and `/api/debug-status` log internal stack traces locally and return generic safe error messages to HTTP clients without exposing raw tracebacks.
+## 2. Authentication, Rate Limiting & Deserialization Safety
+- **Research Default Non-Execution**: `ResearchConfig` defaults to `RESEARCH_MODE=true` and `ALLOW_LIVE_EXECUTION=false`. FastAPI startup does NOT auto-launch live brokerage bots. `RiskEngine` (`ResearchExecutionGuardRule`) and `AutonomousTraderService` block live brokerage execution unless explicitly unlocked.
+- **Constant-Time Bearer Auth & Rate Limits (`src/apexquant/api/security.py`)**:
+  - Uses `hmac.compare_digest` on `Authorization: Bearer <token>` when `APEXQUANT_API_TOKEN` is configured.
+  - Protects state-mutating & compute-intensive `POST` routes across both `/api/trader/*`, `/api/settings/save`, `/api/kill-switch`, `/api/logs/clear`, `/api/positions/*`, AND `/api/research/*`.
+  - `RateLimitMiddleware` enforces configurable sliding-window IP throttling (`RATE_LIMIT_PER_MIN`, default `120` requests/min).
+- **XSS & Serialization Safety**:
+  - `frontend/workstation.html` sanitizes dynamic API fields through `esc()` before DOM rendering.
+  - Model artifacts (`src/apexquant/models/persistence.py`) serialize strictly to JSON with SHA-256 checksum verification (`ResearchIntegrityError` on tamper) — **zero `pickle` deserialization**.
+  - RSS XML parsing validates against `<!DOCTYPE` and `<!ENTITY` declarations to block XXE injection.
 
-## 3. Vulnerability Scanning & Maintenance
-- Static security scanning configured via `bandit` (`pyproject.toml` + `docs/ci.workflow.template.yml` + `.pre-commit-config.yaml`).
-- Backup & Recovery: Back up `data/research_metadata.db` and `data/datasets/` periodically before running schema migrations. Restore SQLite databases while services are stopped.
-
-## 4. Reporting Security Issues
-Never open public GitHub issues containing real API tokens, session identifiers, or private account details. Rotate compromised Groww/Kite/Gemini keys immediately in the respective provider portals.
+## 3. Static Scanning & Reporting
+- Verified via `bandit -c pyproject.toml -ll -r src indian_equity_agent` (`0` Medium/High issues).
+- Never open public issues with live tokens or account details; rotate compromised provider keys immediately.

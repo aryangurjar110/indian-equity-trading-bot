@@ -1,6 +1,5 @@
 """Unit tests for the High-Speed Whole-Market Stock Screener."""
 
-import pytest
 from indian_equity_agent.market_data.market_scanner import MarketScanner
 
 

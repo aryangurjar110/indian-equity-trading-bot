@@ -12,7 +12,17 @@ import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
+
 import numpy as np
+
+from apexquant.intelligence import (
+    ENTITY_PATTERNS as ENTITY_ALIAS_MAP,
+)
+from apexquant.intelligence import (
+    analyze_sentiment_disagreement,
+    assess_event_novelty_and_analogs,
+    classify_source_tier,
+)
 
 from ..core.research_models import (
     EventCategory,
@@ -21,44 +31,15 @@ from ..core.research_models import (
 )
 from ..market_data.calendar import IndianMarketCalendar
 
-ENTITY_ALIAS_MAP: List[Tuple[str, str, str]] = [
-    # Specific longest aliases BEFORE shorter prefixes to prevent Tata-group conflation
-    (r"\bTATA CONSULTANCY\b|\bTCS\b", "TCS", "TCS.NS"),
-    (r"\bTATA STEEL\b|\bTATASTEEL\b", "TATASTEEL", "TATASTEEL.NS"),
-    (r"\bTATA POWER\b|\bTATAPOWER\b", "TATAPOWER", "TATAPOWER.NS"),
-    (r"\bTATA MOTORS\b|\bTATAMOTORS\b", "TATAMOTORS", "TATAMOTORS.NS"),
-    (r"\bMOTHERSON\b|\bSAMVARDHANA\b", "MOTHERSON", "MOTHERSON.NS"),
-    (r"\bRELIANCE INDUSTRIES\b|\bRELIANCE\b|\bRIL\b", "RELIANCE", "RELIANCE.NS"),
-    (r"\bHDFC BANK\b|\bHDFCBANK\b", "HDFCBANK", "HDFCBANK.NS"),
-    (r"\bICICI BANK\b|\bICICIBANK\b", "ICICIBANK", "ICICIBANK.NS"),
-    (r"\bSTATE BANK OF INDIA\b|\bSTATE BANK\b|\bSBIN\b|\bSBI\b", "SBIN", "SBIN.NS"),
-    (r"\bKOTAK MAHINDRA\b|\bKOTAKBANK\b", "KOTAKBANK", "KOTAKBANK.NS"),
-    (r"\bAXIS BANK\b|\bAXISBANK\b", "AXISBANK", "AXISBANK.NS"),
-    (r"\bINFOSYS\b|\bINFY\b", "INFY", "INFY.NS"),
-    (r"\bWIPRO\b", "WIPRO", "WIPRO.NS"),
-    (r"\bTECH MAHINDRA\b|\bTECHM\b", "TECHM", "TECHM.NS"),
-    (r"\bBAJAJ FINANCE\b|\bBAJFINANCE\b", "BAJFINANCE", "BAJFINANCE.NS"),
-    (r"\bBHARTI AIRTEL\b|\bAIRTEL\b", "BHARTIARTL", "BHARTIARTL.NS"),
-    (r"\bLARSEN\b|\bL&T\b", "LT", "LT.NS"),
-    (r"\bBHARAT ELECTRONICS\b|\bBEL\b", "BEL", "BEL.NS"),
-    (r"\bPUNJAB NATIONAL BANK\b|\bPNB\b", "PNB", "PNB.NS"),
-    (r"\bIDFC FIRST\b|\bIDFCFIRSTB\b", "IDFCFIRSTB", "IDFCFIRSTB.NS"),
-    (r"\bFEDERAL BANK\b|\bFEDERALBNK\b", "FEDERALBNK", "FEDERALBNK.NS"),
-    (r"\bSUZLON\b", "SUZLON", "SUZLON.NS"),
-    (r"\bONGC\b|\bOIL AND NATURAL GAS\b", "ONGC", "ONGC.NS"),
-    (r"\bINDIAN OIL\b|\bIOC\b", "IOC", "IOC.NS"),
-    (r"\bGAIL\b", "GAIL", "GAIL.NS"),
-    (r"\bNTPC\b", "NTPC", "NTPC.NS"),
-    (r"\bCOAL INDIA\b|\bCOALINDIA\b", "COALINDIA", "COALINDIA.NS"),
-    (r"\bMARUTI SUZUKI\b|\bMARUTI\b", "MARUTI", "MARUTI.NS"),
-    (r"\bSUN PHARMA\b|\bSUNPHARMA\b", "SUNPHARMA", "SUNPHARMA.NS"),
-    (r"\bCIPLA\b", "CIPLA", "CIPLA.NS"),
-    (r"\bDLF\b", "DLF", "DLF.NS"),
-    (r"\bVEDANTA\b|\bVEDL\b", "VEDL", "VEDL.NS"),
-    (r"\bSAIL\b|\bSTEEL AUTHORITY\b", "SAIL", "SAIL.NS"),
-    (r"\bITC\b", "ITC", "ITC.NS"),
-    (r"\bIRFC\b", "IRFC", "IRFC.NS"),
-    (r"\bRBI\b|\bRESERVE BANK OF INDIA\b|\bNIFTY\b|\bSENSEX\b|\bINFLATION\b|\bGDP\b", "INDIA_MACRO", "^NSEI"),
+__all__ = [
+    "ENTITY_ALIAS_MAP",
+    "EventIntelligenceEngine",
+    "NEGATIVE_LEXICON",
+    "POSITIVE_LEXICON",
+    "SOURCE_RELIABILITY_PRIORS",
+    "analyze_sentiment_disagreement",
+    "assess_event_novelty_and_analogs",
+    "classify_source_tier",
 ]
 
 CATEGORY_RULES: List[Tuple[EventCategory, Tuple[str, ...]]] = [

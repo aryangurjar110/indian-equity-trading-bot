@@ -7,23 +7,21 @@
 """
 
 import math
+
 import numpy as np
 import pandas as pd
-import pytest
 
+from indian_equity_agent.core.models import Order, OrderSide, OrderType, PortfolioState, Position
+from indian_equity_agent.indicators.price_action import get_latest_feature_snapshot
 from indian_equity_agent.indicators.technical import compute_supertrend, compute_vwap
-from indian_equity_agent.indicators.price_action import get_latest_feature_snapshot, _safe_float
 from indian_equity_agent.risk.position_sizer import PositionSizer
 from indian_equity_agent.risk.rules import (
     CashSufficiencyRule,
     MaxPortfolioExposureRule,
     MaxPositionSizeRule,
-    MaxOpenPositionsRule,
-    DuplicateOrderRule,
-    _normalize_symbol,
     _find_position,
+    _normalize_symbol,
 )
-from indian_equity_agent.core.models import Order, OrderSide, OrderType, PortfolioState, Position, ProductType
 
 
 def test_supertrend_nan_fix():

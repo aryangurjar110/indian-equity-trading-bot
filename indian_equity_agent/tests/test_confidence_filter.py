@@ -1,7 +1,7 @@
 """Unit tests for Confidence Filter."""
 
 from indian_equity_agent.confidence_filter.filter import ConfidenceFilter
-from indian_equity_agent.core.models import StrategySignal, AIAnalysisOutput
+from indian_equity_agent.core.models import AIAnalysisOutput, StrategySignal
 
 
 def test_confidence_filter_consensus():

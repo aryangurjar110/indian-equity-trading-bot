@@ -9,70 +9,27 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
 from pydantic import BaseModel, Field
+
+from apexquant.core.symbols import format_nse_symbol
+from apexquant.market.benchmarks import NSE_BENCHMARK_INDICES, NSE_SECTOR_MAP, resolve_sector
+from apexquant.market.universes import PointInTimeUniverse, UniverseConstituent
 
 from ..core.research_models import EpistemicStatus
 
 logger = logging.getLogger("indian_equity_agent.data_platform.catalog")
 
-
-NSE_BENCHMARK_INDICES: Dict[str, str] = {
-    "NIFTY_50": "^NSEI",
-    "NIFTY_BANK": "^NSEBANK",
-    "NIFTY_IT": "^CNXIT",
-    "SENSEX": "^BSESN",
-    "INDIA_VIX": "^INDIAVIX",
-}
-
-
-NSE_SECTOR_MAP: Dict[str, str] = {
-    "RELIANCE.NS": "Energy",
-    "ONGC.NS": "Energy",
-    "IOC.NS": "Energy",
-    "BPCL.NS": "Energy",
-    "GAIL.NS": "Energy",
-    "NTPC.NS": "Utilities",
-    "POWERGRID.NS": "Utilities",
-    "TATAPOWER.NS": "Utilities",
-    "NHPC.NS": "Utilities",
-    "TCS.NS": "IT",
-    "INFY.NS": "IT",
-    "WIPRO.NS": "IT",
-    "TECHM.NS": "IT",
-    "HDFCBANK.NS": "Financials",
-    "ICICIBANK.NS": "Financials",
-    "SBIN.NS": "Financials",
-    "KOTAKBANK.NS": "Financials",
-    "AXISBANK.NS": "Financials",
-    "BAJFINANCE.NS": "Financials",
-    "FEDERALBNK.NS": "Financials",
-    "IDFCFIRSTB.NS": "Financials",
-    "PNB.NS": "Financials",
-    "BANKBARODA.NS": "Financials",
-    "CANBK.NS": "Financials",
-    "UNIONBANK.NS": "Financials",
-    "IRFC.NS": "Financials",
-    "TATASTEEL.NS": "Metals",
-    "JSWSTEEL.NS": "Metals",
-    "HINDALCO.NS": "Metals",
-    "VEDL.NS": "Metals",
-    "SAIL.NS": "Metals",
-    "COALINDIA.NS": "Materials",
-    "GRASIM.NS": "Materials",
-    "LT.NS": "Industrials",
-    "BEL.NS": "Industrials",
-    "BHEL.NS": "Industrials",
-    "SUZLON.NS": "Industrials",
-    "MARUTI.NS": "Auto",
-    "ASHOKLEY.NS": "Auto",
-    "MOTHERSON.NS": "Auto",
-    "EXIDEIND.NS": "Auto",
-    "ITC.NS": "Consumer Staples",
-    "CIPLA.NS": "Healthcare",
-    "SUNPHARMA.NS": "Healthcare",
-    "BHARTIARTL.NS": "Telecom",
-    "DLF.NS": "Real Estate",
-}
+__all__ = [
+    "FundamentalSnapshot",
+    "MacroSnapshot",
+    "NSE_BENCHMARK_INDICES",
+    "NSE_SECTOR_MAP",
+    "PointInTimeUniverse",
+    "UniverseConstituent",
+    "fetch_fundamental_snapshot_yfinance",
+    "resolve_sector",
+]
 
 
 class FundamentalSnapshot(BaseModel):
@@ -110,21 +67,12 @@ class MacroSnapshot(BaseModel):
     )
 
 
-def resolve_sector(symbol: str) -> str:
-    clean = symbol.strip().upper()
-    if not clean.endswith((".NS", ".BO")):
-        clean = f"{clean}.NS"
-    return NSE_SECTOR_MAP.get(clean, "Unclassified")
-
-
 def fetch_fundamental_snapshot_yfinance(symbol: str) -> FundamentalSnapshot:
     """Fetches observed fundamentals via yfinance without fabricating missing fields."""
     sector = resolve_sector(symbol)
     try:
         import yfinance as yf
-        fmt = symbol.strip().upper()
-        if not fmt.endswith((".NS", ".BO")):
-            fmt = f"{fmt}.NS"
+        fmt = format_nse_symbol(symbol)
         info: Dict[str, Any] = yf.Ticker(fmt).info or {}
         if not info:
             return FundamentalSnapshot(

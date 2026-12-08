@@ -1,8 +1,6 @@
 """Unit tests for Walk-Forward Backtesting Engine and Metrics."""
 
-from datetime import datetime, timedelta
-import pytz
-import pytest
+from datetime import datetime
 
 from indian_equity_agent.backtest.engine import BacktestEngine
 from indian_equity_agent.backtest.metrics import calculate_performance_metrics

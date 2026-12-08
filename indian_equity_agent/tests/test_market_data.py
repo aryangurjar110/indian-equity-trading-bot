@@ -1,12 +1,10 @@
 """Unit tests for Indian Market Data Engine, Calendar, and Validator."""
 
-from datetime import date, datetime, time, timedelta
-import pytz
-import pytest
+from datetime import datetime, timedelta
 
-from indian_equity_agent.market_data.calendar import IndianMarketCalendar, IST
+from indian_equity_agent.core.models import Bar, Tick
+from indian_equity_agent.market_data.calendar import IST, IndianMarketCalendar
 from indian_equity_agent.market_data.validator import MarketDataValidator
-from indian_equity_agent.core.models import Bar, Tick, Instrument
 
 
 def test_indian_market_calendar_hours():

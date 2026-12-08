@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
+
 import numpy as np
 import pandas as pd
 
@@ -154,7 +155,7 @@ class BacktestResearchSuite:
         m = min(len(eq_rets), len(aligned_obs))
         grouped: Dict[str, List[float]] = {}
         for idx in range(m):
-            lbl = aligned_obs[idx].regime_label
+            lbl: str = str(aligned_obs[idx].regime_label)
             grouped.setdefault(lbl, []).append(float(eq_rets[idx]))
 
         summary: Dict[str, Dict[str, Any]] = {}

@@ -2,7 +2,6 @@
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from indian_equity_agent.config import SystemConfig
 from indian_equity_agent.core.logging_utils import redact_secrets
@@ -11,10 +10,10 @@ from indian_equity_agent.core.research_models import (
     EventCategory,
     HypothesisSpec,
 )
-from indian_equity_agent.indicators.technical import compute_supertrend, compute_vwap
 from indian_equity_agent.execution.paper_broker import PaperBroker
-from indian_equity_agent.web.trader_service import AutonomousTraderService
+from indian_equity_agent.indicators.technical import compute_supertrend, compute_vwap
 from indian_equity_agent.risk.kill_switch import KillSwitch
+from indian_equity_agent.web.trader_service import AutonomousTraderService
 
 
 def test_research_mode_safe_defaults():

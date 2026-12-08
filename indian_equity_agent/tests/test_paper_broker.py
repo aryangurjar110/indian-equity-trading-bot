@@ -1,7 +1,7 @@
 """Unit tests for Paper Broker simulation."""
 
+from indian_equity_agent.core.models import Order, OrderSide, OrderStatus
 from indian_equity_agent.execution.paper_broker import PaperBroker
-from indian_equity_agent.core.models import Order, OrderSide, OrderStatus, ProductType
 
 
 def test_paper_broker_order_lifecycle():

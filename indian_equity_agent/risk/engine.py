@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import logging
 from typing import Any, Dict, List, Optional
-from ..core.models import Instrument, Order, PortfolioState, RiskDecision, Tick
+
 from ..config import settings
+from ..core.models import Instrument, Order, PortfolioState, RiskDecision, Tick
 from .kill_switch import KillSwitch
 from .position_sizer import PositionSizer
 from .rules import (

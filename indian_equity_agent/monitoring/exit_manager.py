@@ -11,18 +11,18 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import Dict, List, Optional
 from datetime import datetime
+from typing import Optional
+
 from ..core.models import (
     Order,
     OrderSide,
-    OrderStatus,
     OrderType,
     Position,
     ProductType,
 )
-from ..market_data.calendar import IndianMarketCalendar
 from ..execution.cost_calculator import IndianCostCalculator
+from ..market_data.calendar import IndianMarketCalendar
 
 logger = logging.getLogger("indian_equity_agent.monitoring.exit_manager")
 

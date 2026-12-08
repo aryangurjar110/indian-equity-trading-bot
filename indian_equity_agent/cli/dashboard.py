@@ -2,20 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+import sys
+
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
-from rich.layout import Layout
-from ..core.models import PortfolioState, RiskDecision, StrategySignal, AIAnalysisOutput
+
+from ..core.models import PortfolioState
 from ..market_data.calendar import IndianMarketCalendar
 from ..risk.kill_switch import KillSwitch
-import sys
 
 if sys.platform == "win32":
     try:
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
+        for stream in (sys.stdout, sys.stderr):
+            reconf = getattr(stream, "reconfigure", None)
+            if callable(reconf):
+                reconf(encoding="utf-8")
     except Exception:
         pass
 

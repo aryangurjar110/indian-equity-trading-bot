@@ -1,7 +1,7 @@
 """Unit tests for Position Sizing and Anti-Martingale drawdown scaling."""
 
-from indian_equity_agent.risk.position_sizer import PositionSizer
 from indian_equity_agent.core.models import PortfolioState, ProductType
+from indian_equity_agent.risk.position_sizer import PositionSizer
 
 
 def test_position_sizer_basic_risk():

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from datetime import datetime
-from typing import Callable, List, Optional
-from ..core.models import Bar, Tick, Instrument
+from typing import List, Optional
+
+from ..core.models import Bar, Instrument, Tick
 
 
 class MarketDataSource(ABC):

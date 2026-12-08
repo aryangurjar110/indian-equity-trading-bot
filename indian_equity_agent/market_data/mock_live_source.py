@@ -9,7 +9,8 @@ from __future__ import annotations
 import random
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
-from ..core.models import Bar, Tick, Instrument
+
+from ..core.models import Bar, Instrument, Tick
 from .base_source import MarketDataSource
 from .calendar import IndianMarketCalendar
 

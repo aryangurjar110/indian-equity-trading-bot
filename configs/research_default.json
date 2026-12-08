@@ -1,0 +1,10 @@
+{
+  "experiment_name": "nse_causal_baseline_study",
+  "symbol": "RELIANCE.NS",
+  "days": 280,
+  "horizon_bars": 5,
+  "seed": 42,
+  "use_mock": true,
+  "research_mode": true,
+  "allow_live_execution": false
+}

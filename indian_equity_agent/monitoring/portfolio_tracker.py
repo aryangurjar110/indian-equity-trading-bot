@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Dict, List
-from ..core.models import PortfolioState, Position
+from typing import Dict
+
+from ..core.models import PortfolioState
 
 
 class PortfolioTracker:

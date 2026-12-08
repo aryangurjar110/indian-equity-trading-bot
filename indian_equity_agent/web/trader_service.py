@@ -17,41 +17,42 @@ import logging
 import time
 from collections import deque
 from datetime import datetime, timedelta
-from typing import Any, Deque, Dict, List, Optional
 from pathlib import Path
+from typing import Any, Deque, Dict, List, Optional
+
 import pandas as pd
 
+from apexquant.core.symbols import normalize_symbol as _normalize_symbol
+
+from ..ai_engine.gemini_analyst import GeminiMarketAnalyst
+from ..confidence_filter.filter import ConfidenceFilter
 from ..config import settings
 from ..core.models import (
     Order,
     OrderSide,
     OrderStatus,
     OrderType,
-    PortfolioState,
-    Position,
     ProductType,
     StrategySignal,
 )
-from ..execution.base_broker import BaseBroker
 from ..execution import create_broker
-from ..market_data.calendar import IndianMarketCalendar, IST
-from ..market_data.yfinance_source import YFinanceSource
-from ..market_data.mock_live_source import MockMarketDataSource
-from ..market_data.market_scanner import MarketScanner
-from ..market_data.market_news import MarketNewsEngine
-from ..monitoring.exit_manager import ExitManager
-from ..risk.kill_switch import KillSwitch
-from ..risk.engine import RiskEngine
-from ..ai_engine.gemini_analyst import GeminiMarketAnalyst
-from ..confidence_filter.filter import ConfidenceFilter
+from ..execution.base_broker import BaseBroker
 from ..execution.cost_calculator import IndianCostCalculator
 from ..indicators.price_action import extract_features, get_latest_feature_snapshot
-from ..strategies.trend_following import TrendFollowingStrategy
-from ..strategies.momentum_breakout import MomentumBreakoutStrategy
+from ..market_data.calendar import IndianMarketCalendar
+from ..market_data.market_news import MarketNewsEngine
+from ..market_data.market_scanner import MarketScanner
+from ..market_data.mock_live_source import MockMarketDataSource
+from ..market_data.yfinance_source import YFinanceSource
+from ..monitoring.exit_manager import ExitManager
+from ..risk.engine import RiskEngine
+from ..risk.kill_switch import KillSwitch
+from ..strategies.evolution import StrategyEvolutionEngine
 from ..strategies.mean_reversion import MeanReversionStrategy
+from ..strategies.momentum_breakout import MomentumBreakoutStrategy
+from ..strategies.trend_following import TrendFollowingStrategy
 from ..strategies.volatility_breakout import VolatilityBreakoutStrategy
 from ..strategies.vwap_reversion import VWAPReversionStrategy
-from ..strategies.evolution import StrategyEvolutionEngine
 
 logger = logging.getLogger("indian_equity_agent.trader_service")
 
@@ -70,12 +71,6 @@ class LogEvent:
             "message": self.message,
             "level": self.level,
         }
-
-
-def _normalize_symbol(sym: str) -> str:
-    """Standardizes symbols by stripping NSE/BSE exchange suffixes."""
-    s = sym.strip().upper()
-    return s.replace(".NS", "").replace(".BO", "")
 
 
 class AutonomousTraderService:
@@ -857,10 +852,11 @@ class AutonomousTraderService:
         df.set_index("timestamp", inplace=True)
 
         # 2. Autonomous Regime Identification & Multi-Strategy Opportunity Exploration
+        signal: StrategySignal
         if strategy is None:
             strat, strat_label, rationale = self.select_intelligent_strategy(symbol, df)
             self.current_strategy_label = strat_label
-            signal: StrategySignal = strat.generate_signal(symbol, df)
+            signal = strat.generate_signal(symbol, df)
 
             # If primary regime strategy gave HOLD, explore alternative high-edge strategies in priority order
             if signal.action == "HOLD":
@@ -890,7 +886,7 @@ class AutonomousTraderService:
             strat = strategy
             strat_label = getattr(strat, "name", "Configured Strategy")
             rationale = "Strategy assigned by parameter"
-            signal: StrategySignal = strat.generate_signal(symbol, df)
+            signal = strat.generate_signal(symbol, df)
 
         last_price = bars[-1].close
         if signal.action == "HOLD":
@@ -1001,7 +997,7 @@ class AutonomousTraderService:
 
         if not risk_decision.approved:
             self._symbol_cooldown[norm_sym] = time.time() + 90.0
-            self._log("RISK", f"🛡️ Order for {norm_sym} rejected by risk engine: {risk_decision.rejection_reason}", "WARNING")
+            self._log("RISK", f"🛡️ Order for {norm_sym} rejected by risk engine: {risk_decision.reason}", "WARNING")
             return
 
         # 7. Broker Execution (Groww or Paper) with Mutex & In-Flight Tracking

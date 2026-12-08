@@ -9,12 +9,9 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
-import pandas as pd
-import yfinance as yf
 
-from .calendar import IndianMarketCalendar
+import yfinance as yf
 
 logger = logging.getLogger("indian_equity_agent.market_scanner")
 
@@ -230,7 +227,7 @@ class MarketScanner:
             "INFY.NS": 1820.0,
         }
 
-        candidates = []
+        candidates: List[Dict[str, Any]] = []
         for i, sym in enumerate(tickers):
             base_p = price_map.get(sym, 100.0 + (i * 25.0))
             change = 1.5 + (i % 5) * 0.8
@@ -247,5 +244,5 @@ class MarketScanner:
                 "direction": "BULLISH",
             })
 
-        candidates.sort(key=lambda x: x["score"], reverse=True)
+        candidates.sort(key=lambda x: float(x["score"]), reverse=True)
         return candidates

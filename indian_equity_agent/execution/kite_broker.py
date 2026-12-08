@@ -8,7 +8,11 @@ from __future__ import annotations
 
 import logging
 from typing import Dict, List, Optional
+
 import requests
+
+from ..config import settings
+from ..core.exceptions import BrokerConnectionError
 from ..core.models import (
     Order,
     OrderSide,
@@ -18,8 +22,6 @@ from ..core.models import (
     Position,
     ProductType,
 )
-from ..config import settings
-from ..core.exceptions import BrokerConnectionError
 from ..risk.kill_switch import KillSwitch
 from .base_broker import BaseBroker
 

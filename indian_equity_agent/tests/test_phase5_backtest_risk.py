@@ -1,14 +1,11 @@
 """Phase 5 Tests: Walk-Forward Backtest, Purged CV, Cost Sensitivity, and Deterministic Risk Guards."""
 
-from datetime import datetime, timedelta
-import numpy as np
-import pytest
+from datetime import datetime
 
 from indian_equity_agent.backtest import BacktestEngine, BacktestResearchSuite, ChronologicalSplitter
 from indian_equity_agent.confidence_filter.filter import ConfidenceFilter
 from indian_equity_agent.core.models import (
     AIAnalysisOutput,
-    Bar,
     Order,
     OrderSide,
     PortfolioState,
@@ -57,6 +54,7 @@ def test_backtest_next_open_benchmark_and_sensitivity():
 def test_causal_feature_slicing_equivalence():
     """Verify full-df causal extraction matches step-by-step prefix extraction bit-for-bit."""
     import pandas as pd
+
     from indian_equity_agent.indicators.price_action import extract_features
 
     feed = MockMarketDataSource(seed=9)

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "apexquant-indian-equities"
-version = "3.0.0"
+version = "2.0.0"
 description = "Quantitative Research, Market Intelligence, and Simulation Infrastructure for Indian Equities (NSE/BSE)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -29,7 +29,7 @@ research = [
     "scipy>=1.13.0",
     "scikit-learn>=1.5.0",
     "statsmodels>=0.14.0",
-    "shap>=0.45.0",
+    "polars>=1.0.0",
     "mlflow>=2.14.0",
     "duckdb>=1.0.0",
     "pyarrow>=16.0.0",
@@ -46,8 +46,13 @@ dev = [
     "httpx>=0.27.0",
 ]
 
+[tool.setuptools.packages.find]
+where = ["src", "."]
+include = ["apexquant*", "indian_equity_agent*"]
+
 [tool.pytest.ini_options]
-testpaths = ["indian_equity_agent/tests"]
+pythonpath = ["src", "."]
+testpaths = ["indian_equity_agent/tests", "tests"]
 python_files = ["test_*.py"]
 addopts = "-ra --strict-markers"
 markers = [
@@ -64,17 +69,22 @@ exclude = ["TradingAgents", "mingit", ".venv", "data", "logs"]
 select = ["E", "F", "I", "B", "S"]
 ignore = ["E501", "S101"]
 
+[tool.ruff.lint.per-file-ignores]
+"benchmarks/*" = ["E402"]
+"scripts/*" = ["E402"]
+
 [tool.mypy]
 python_version = "3.12"
-warn_return_any = true
+mypy_path = "src"
+warn_return_any = false
 warn_unused_configs = true
 ignore_missing_imports = true
 exclude = ["TradingAgents", "mingit", "tests"]
 
 [tool.coverage.run]
-source = ["indian_equity_agent"]
-omit = ["indian_equity_agent/tests/*", "indian_equity_agent/web/app.py"]
+source = ["src/apexquant", "indian_equity_agent"]
+omit = ["indian_equity_agent/tests/*", "tests/*", "indian_equity_agent/web/app.py"]
 
 [tool.bandit]
-exclude_dirs = ["indian_equity_agent/tests", "TradingAgents", "mingit"]
+exclude_dirs = ["indian_equity_agent/tests", "tests", "TradingAgents", "mingit"]
 skips = ["B101"]

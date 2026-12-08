@@ -9,8 +9,9 @@ with exact statutory rules for Long (Buy->Sell) and Short (Sell->Buy) positions.
 from __future__ import annotations
 
 from typing import Dict, Optional, Union
-from ..core.models import OrderSide, ProductType
+
 from ..config import settings
+from ..core.models import OrderSide, ProductType
 
 
 class IndianCostCalculator:

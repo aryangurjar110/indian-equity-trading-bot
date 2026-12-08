@@ -15,26 +15,29 @@ import logging
 import os
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime
-from typing import Any, Dict, List, Optional
-from fastapi import Depends, FastAPI, Header, HTTPException
+from typing import Dict, List, Optional
+
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
+from apexquant.api.security import RateLimitMiddleware
+from apexquant.api.security import verify_api_access as _verify_api_access
+
+from ..ai_engine.gemini_analyst import GeminiMarketAnalyst
 from ..config import settings
 from ..core.logging_utils import configure_structured_logging
+from ..core.models import OrderSide
+from ..execution import create_broker
+from ..execution.cost_calculator import IndianCostCalculator
 from ..market_data.calendar import IndianMarketCalendar
 from ..market_data.yfinance_source import YFinanceSource
-from ..core.models import OrderSide, ProductType
-from ..execution import create_broker, BaseBroker, GrowwBroker
-from ..execution.cost_calculator import IndianCostCalculator
-from ..risk.kill_switch import KillSwitch
 from ..risk.engine import RiskEngine
-from ..ai_engine.gemini_analyst import GeminiMarketAnalyst
-from .trader_service import AutonomousTraderService
+from ..risk.kill_switch import KillSwitch
 from .research_api import research_router
 from .research_ui import RESEARCH_WORKSTATION_HTML
+from .trader_service import AutonomousTraderService
 
 configure_structured_logging(json_format=True)
 logger = logging.getLogger("indian_equity_agent.web")
@@ -85,6 +88,7 @@ async def lifespan(app_instance: FastAPI):
 app = FastAPI(title="ApexQuant Quantitative Research & Simulation Workstation", version="3.0.0", lifespan=lifespan)
 app.include_router(research_router)
 
+app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.security.allowed_origins,
@@ -153,15 +157,6 @@ class SettingsUpdateRequest(BaseModel):
     groww_access_token: Optional[str] = None
     max_loss_inr: Optional[float] = None
     target_profit_inr: Optional[float] = None
-
-
-def _verify_api_access(authorization: Optional[str] = Header(default=None)) -> None:
-    """Enforces Bearer token authentication on state-mutating endpoints when configured."""
-    expected = settings.security.api_auth_token
-    if not expected:
-        return
-    if not authorization or authorization != f"Bearer {expected}":
-        raise HTTPException(status_code=401, detail="Unauthorized: invalid or missing API token.")
 
 
 _cached_status_dict = None
@@ -475,7 +470,7 @@ async def get_logs_stream(limit: int = 100):
     return trader_service.get_logs(limit=limit)
 
 
-@app.post("/api/logs/clear")
+@app.post("/api/logs/clear", dependencies=[Depends(_verify_api_access)])
 async def clear_logs():
     """Clears the in-memory activity log buffer."""
     if hasattr(trader_service, 'event_logs'):

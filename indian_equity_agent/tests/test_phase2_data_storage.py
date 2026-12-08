@@ -1,10 +1,9 @@
 """Phase 2 Tests: Provenance, Dataset Versioning, Quality Audits, Provider Fallback, and Storage."""
 
 from datetime import datetime, timedelta
-import pandas as pd
-import pytest
 
-from indian_equity_agent.core.models import Bar, Instrument, Tick
+import pandas as pd
+
 from indian_equity_agent.data_platform import MarketDataPipeline
 from indian_equity_agent.data_platform.catalog import resolve_sector
 from indian_equity_agent.market_data.base_source import MarketDataSource

@@ -8,8 +8,8 @@ the output deterministically defaults to 'NO TRADE'.
 from __future__ import annotations
 
 from typing import Optional, Tuple
+
 from ..core.models import AIAnalysisOutput, StrategySignal
-from ..config import settings
 
 
 class ConfidenceFilter:

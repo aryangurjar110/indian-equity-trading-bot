@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Optional, Tuple
-from ..core.models import Instrument, Order, PortfolioState, Tick, ProductType
+
 from ..config import settings
+from ..core.models import Instrument, Order, PortfolioState, ProductType, Tick
+from ..core.symbols import normalize_symbol as _normalize_symbol
 from ..market_data.calendar import IndianMarketCalendar
 from .kill_switch import KillSwitch
 
@@ -25,9 +27,7 @@ class RiskRule(ABC):
         self,
         order: Order,
         portfolio: PortfolioState,
-        instrument: Optional[Instrument] = None,
-        quote: Optional[Tick] = None,
-        context: Optional[Dict[str, Any]] = None,
+        **kwargs: Any,
     ) -> Tuple[bool, Optional[str]]:
         """Evaluates compliance. Returns (passed, failure_reason)."""
         pass
@@ -57,7 +57,7 @@ class MarketSessionRule(RiskRule):
         if not IndianMarketCalendar.is_market_open(now):
             return False, f"Market is currently CLOSED at {now.strftime('%H:%M:%S')} IST."
         if not IndianMarketCalendar.is_entry_allowed(now):
-            return False, f"New entries not permitted outside 09:20-15:05 IST window (current time: {now.strftime('%H:%M:%S')})."
+            return False, f"New entries not permitted outside 09:15-15:05 IST window (current time: {now.strftime('%H:%M:%S')})."
         return True, None
 
 
@@ -87,11 +87,6 @@ class MaxDrawdownRule(RiskRule):
         if curr_dd >= self.max_drawdown_pct:
             return False, f"Portfolio drawdown of {curr_dd*100:.2f}% exceeds max allowed drawdown of {self.max_drawdown_pct*100:.2f}%. All trading halted."
         return True, None
-
-
-def _normalize_symbol(sym: str) -> str:
-    s = sym.strip().upper()
-    return s.replace(".NS", "").replace(".BO", "")
 
 
 def _find_position(portfolio: PortfolioState, symbol: str) -> Optional[Any]:
@@ -284,6 +279,7 @@ class DataFreshnessRule(RiskRule):
         instrument: Optional[Instrument] = None,
         quote: Optional[Tick] = None,
         context: Optional[Dict[str, Any]] = None,
+        **kwargs: Any,
     ) -> Tuple[bool, Optional[str]]:
         if quote is None:
             return True, None
@@ -310,6 +306,7 @@ class ResearchExecutionGuardRule(RiskRule):
         instrument: Optional[Instrument] = None,
         quote: Optional[Tick] = None,
         context: Optional[Dict[str, Any]] = None,
+        **kwargs: Any,
     ) -> Tuple[bool, Optional[str]]:
         is_live = bool(context.get("is_live_broker", False)) if context else False
         if is_live and settings.research.research_mode and not settings.research.allow_live_execution:

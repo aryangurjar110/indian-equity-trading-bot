@@ -1,11 +1,11 @@
 """Unit tests for ExitManager fee-aware exit logic and protections."""
 
-import pytest
 from datetime import datetime
+
 import pytz
+
+from indian_equity_agent.core.models import OrderSide, Position, ProductType
 from indian_equity_agent.monitoring.exit_manager import ExitManager
-from indian_equity_agent.core.models import Position, ProductType, OrderSide, OrderType
-from indian_equity_agent.execution.cost_calculator import IndianCostCalculator
 
 
 def test_target_hit_held_when_net_profit_negative_due_to_fees():

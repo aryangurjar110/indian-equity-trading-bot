@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import math
 from typing import Any, Dict, List, Literal, Optional
+
 import pandas as pd
 
 from ..core.models import (
@@ -24,10 +25,10 @@ from ..core.models import (
 )
 from ..execution.cost_calculator import IndianCostCalculator
 from ..execution.paper_broker import PaperBroker
+from ..indicators.price_action import extract_features
 from ..monitoring.exit_manager import ExitManager
 from ..risk.engine import RiskEngine
 from ..strategies.base import BaseStrategy
-from ..indicators.price_action import extract_features
 from .metrics import calculate_performance_metrics
 
 logger = logging.getLogger("indian_equity_agent.backtest")

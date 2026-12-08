@@ -13,16 +13,17 @@ statistical limitations, and never treats association as proof of causation.
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Union
+
 import numpy as np
 import pandas as pd
 
+FloatArrayLike = Union[Sequence[float], np.ndarray, pd.Series]
+
 from ..core.research_models import (
-    EpistemicStatus,
     HypothesisSpec,
     StatisticalTestResult,
 )
-
 
 # ---------------------------------------------------------------------------
 # Special mathematical distribution functions (exact numerical implementations)
@@ -168,7 +169,7 @@ def chi2_upper_tail_p(stat: float, df: int) -> float:
 class StatisticalResearchEngine:
     """Formal statistical analysis toolkit for financial research hypotheses."""
 
-    def descriptive_statistics(self, values: Sequence[float], name: str = "series") -> Dict[str, Any]:
+    def descriptive_statistics(self, values: FloatArrayLike, name: str = "series") -> Dict[str, Any]:
         arr = np.asarray(values, dtype=float)
         arr = arr[np.isfinite(arr)]
         n = int(arr.size)
@@ -292,7 +293,7 @@ class StatisticalResearchEngine:
 
     def one_sample_t_test(
         self,
-        sample: Sequence[float],
+        sample: FloatArrayLike,
         pop_mean: float = 0.0,
         hypothesis: Optional[HypothesisSpec] = None,
     ) -> StatisticalTestResult:
@@ -360,8 +361,8 @@ class StatisticalResearchEngine:
 
     def welch_two_sample_test(
         self,
-        group_a: Sequence[float],
-        group_b: Sequence[float],
+        group_a: FloatArrayLike,
+        group_b: FloatArrayLike,
         hypothesis: Optional[HypothesisSpec] = None,
     ) -> StatisticalTestResult:
         """Welch's unequal-variance t-test comparing two conditional distributions."""
@@ -436,8 +437,8 @@ class StatisticalResearchEngine:
 
     def mann_whitney_u_test(
         self,
-        group_a: Sequence[float],
-        group_b: Sequence[float],
+        group_a: FloatArrayLike,
+        group_b: FloatArrayLike,
     ) -> Dict[str, Any]:
         """Non-parametric Mann-Whitney U rank test with tie correction."""
         a = np.asarray(group_a, dtype=float)
@@ -465,6 +466,8 @@ class StatisticalResearchEngine:
 
         return {
             "u_statistic": round(u, 4),
+            "u_group_a": round(u_a, 4),
+            "u_group_b": round(u_b, 4),
             "z_statistic": round(z, 4),
             "p_value": round(p_val, 6),
             "rank_biserial_r": round(rank_biserial, 4),
@@ -474,8 +477,8 @@ class StatisticalResearchEngine:
 
     def conditional_return_analysis(
         self,
-        returns: Sequence[float],
-        condition_mask: Sequence[bool],
+        returns: FloatArrayLike,
+        condition_mask: Union[Sequence[bool], np.ndarray, pd.Series],
         condition_name: str = "Condition",
     ) -> Dict[str, Any]:
         """Compares forward return distributions when condition holds vs when it does not."""
@@ -558,11 +561,12 @@ class StatisticalResearchEngine:
 
     def ols_regression(
         self,
-        y: Sequence[float],
+        y: FloatArrayLike,
         X: pd.DataFrame | np.ndarray,
         feature_names: Optional[List[str]] = None,
+        hac_lags: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """OLS regression with White/MacKinnon HC3 heteroskedasticity-consistent standard errors."""
+        """OLS regression with White/MacKinnon HC3 or Newey-West HAC covariance matrix."""
         y_arr = np.asarray(y, dtype=float)
         if isinstance(X, pd.DataFrame):
             names = list(X.columns)
@@ -591,24 +595,38 @@ class StatisticalResearchEngine:
         r2 = 1.0 - (rss / tss) if tss > 1e-12 else 0.0
         adj_r2 = 1.0 - ((1.0 - r2) * (n - 1) / (n - k - 1)) if (n - k - 1) > 0 else 0.0
 
-        # HC3 sandwich covariance: (X'X)^-1 (X' diag(e_i^2 / (1-h_ii)^2) X) (X'X)^-1
         xtx_inv = np.linalg.pinv(X_design.T @ X_design)
-        hat_diag = np.sum((X_design @ xtx_inv) * X_design, axis=1)
-        hat_denom = np.clip(1.0 - hat_diag, 1e-4, None)
-        weights = (resid ** 2) / (hat_denom ** 2)
-        meat = X_design.T @ (weights[:, None] * X_design)
-        cov_hc3 = xtx_inv @ meat @ xtx_inv
-        se_hc3 = np.sqrt(np.clip(np.diag(cov_hc3), 1e-24, None))
+        if hac_lags is not None and hac_lags > 0:
+            # Newey-West Bartlett-kernel HAC covariance for overlapping multi-bar horizons
+            eff_lags = min(int(hac_lags), max(1, n // 3))
+            xe = X_design * resid[:, None]
+            meat = xe.T @ xe
+            for lag in range(1, eff_lags + 1):
+                w_l = 1.0 - (lag / (eff_lags + 1.0))
+                gamma_l = xe[lag:].T @ xe[:-lag]
+                meat += w_l * (gamma_l + gamma_l.T)
+            cov_mat = (n / max(1, n - k - 1)) * (xtx_inv @ meat @ xtx_inv)
+            cov_method = f"Newey-West HAC (lags={eff_lags})"
+        else:
+            # HC3 sandwich covariance: (X'X)^-1 (X' diag(e_i^2 / (1-h_ii)^2) X) (X'X)^-1
+            hat_diag = np.sum((X_design @ xtx_inv) * X_design, axis=1)
+            hat_denom = np.clip(1.0 - hat_diag, 1e-4, None)
+            weights = (resid ** 2) / (hat_denom ** 2)
+            meat = X_design.T @ (weights[:, None] * X_design)
+            cov_mat = xtx_inv @ meat @ xtx_inv
+            cov_method = "MacKinnon-White HC3"
+        se_robust = np.sqrt(np.clip(np.diag(cov_mat), 1e-24, None))
 
         df = n - k - 1
         coeffs = []
         for idx, nm in enumerate(all_names):
-            t_val = float(beta[idx] / se_hc3[idx]) if se_hc3[idx] > 1e-12 else 0.0
+            t_val = float(beta[idx] / se_robust[idx]) if se_robust[idx] > 1e-12 else 0.0
             p_val = student_t_two_tailed_p(t_val, df)
             coeffs.append({
                 "feature": nm,
                 "estimate": round(float(beta[idx]), 6),
-                "hc3_se": round(float(se_hc3[idx]), 6),
+                "hc3_se": round(float(se_robust[idx]), 6),
+                "robust_se": round(float(se_robust[idx]), 6),
                 "t_stat": round(t_val, 4),
                 "p_value": round(p_val, 6),
             })
@@ -618,8 +636,13 @@ class StatisticalResearchEngine:
             "r_squared": round(r2, 4),
             "adj_r_squared": round(adj_r2, 4),
             "residual_std": round(math.sqrt(rss / max(1, df)), 6),
+            "covariance_method": cov_method,
             "coefficients": coeffs,
-            "assumptions": ["Linearity in parameters", "No perfect multicollinearity", "HC3 robust SE allows heteroskedasticity"],
+            "assumptions": [
+                "Linearity in parameters",
+                "No perfect multicollinearity",
+                f"Standard errors estimated via {cov_method}",
+            ],
         }
 
     def volatility_analysis(self, returns: Sequence[float], ewma_lambda: float = 0.94, periods_per_year: int = 252) -> Dict[str, Any]:
@@ -693,8 +716,8 @@ class StatisticalResearchEngine:
             "serial_dependence_detected_at_05": bool(lb_p < 0.05),
         }
 
-    def adf_stationarity_test(self, series: Sequence[float], lags: int = 1) -> Dict[str, Any]:
-        """Augmented Dickey-Fuller unit-root test: Delta y_t = alpha + gamma*y_{t-1} + sum delta*Delta y_{t-j} + e_t."""
+    def adf_stationarity_test(self, series: FloatArrayLike, lags: int = 1) -> Dict[str, Any]:
+        """Augmented Dickey-Fuller unit-root test with exact statsmodels MacKinnon p-values when available."""
         y = np.asarray(series, dtype=float)
         y = y[np.isfinite(y)]
         n = len(y)
@@ -720,57 +743,80 @@ class StatisticalResearchEngine:
         gamma = float(beta[1])
         adf_stat = gamma / se_gamma
 
-        # Approximate MacKinnon critical values (constant, no trend): 1%: -3.43, 5%: -2.86, 10%: -2.57
-        crit = {"1%": -3.43, "5%": -2.86, "10%": -2.57}
-        stationary_05 = adf_stat < crit["5%"]
-        # Piece-wise rough p-value mapping strictly flagged as approximation
-        if adf_stat <= -3.43:
-            approx_p = 0.005
-        elif adf_stat <= -2.86:
-            approx_p = 0.01 + 0.04 * ((adf_stat + 3.43) / 0.57)
-        elif adf_stat <= -2.57:
-            approx_p = 0.05 + 0.05 * ((adf_stat + 2.86) / 0.29)
-        else:
-            approx_p = min(0.99, 0.10 + 0.40 * max(0.0, (adf_stat + 2.57) / 2.57))
+        try:
+            from statsmodels.tsa.stattools import adfuller  # type: ignore
+
+            try:
+                sm_res = adfuller(
+                    y, maxlag=lags, autolag=None, regression="c", result_object=False
+                )
+            except TypeError:
+                sm_res = adfuller(y, maxlag=lags, autolag=None, regression="c")
+            sm_stat, sm_p, _, nobs, sm_crit = sm_res[:5]
+            adf_stat = float(sm_stat)
+            approx_p = float(sm_p)
+            crit = {str(k): round(float(v), 4) for k, v in sm_crit.items()}
+            stationary_05 = adf_stat < float(sm_crit.get("5%", -2.86))
+            method_note = "MacKinnon (1994/2010) response surface via statsmodels"
+            n_used = int(nobs)
+        except Exception:
+            crit = {"1%": -3.43, "5%": -2.86, "10%": -2.57}
+            stationary_05 = adf_stat < crit["5%"]
+            if adf_stat <= -3.43:
+                approx_p = 0.005
+            elif adf_stat <= -2.86:
+                approx_p = 0.01 + 0.04 * ((adf_stat + 3.43) / 0.57)
+            elif adf_stat <= -2.57:
+                approx_p = 0.05 + 0.05 * ((adf_stat + 2.86) / 0.29)
+            else:
+                approx_p = min(0.99, 0.10 + 0.40 * max(0.0, (adf_stat + 2.57) / 2.57))
+            method_note = "Asymptotic MacKinnon piecewise approximation (statsmodels unavailable)"
+            n_used = int(len(rows_y))
 
         return {
-            "n_used": int(len(rows_y)),
+            "n_used": n_used,
             "lags": lags,
             "gamma_coeff": round(gamma, 6),
             "adf_statistic": round(adf_stat, 4),
             "critical_values_mackinnon": crit,
-            "approx_p_value": round(approx_p, 4),
+            "approx_p_value": round(approx_p, 6),
             "is_stationary_at_05": bool(stationary_05),
-            "limitations": ["MacKinnon critical values are asymptotic; finite-sample distortions apply for n < 50."],
+            "limitations": [method_note, "Finite-sample size distortions apply when n < 50."],
         }
 
-    def engle_granger_cointegration(self, series_a: Sequence[float], series_b: Sequence[float], lags: int = 1) -> Dict[str, Any]:
-        """Two-step Engle-Granger cointegration study for pairs/sector relationships."""
+    def engle_granger_cointegration(
+        self,
+        series_a: FloatArrayLike,
+        series_b: FloatArrayLike,
+        lags: int = 1,
+    ) -> Dict[str, Any]:
+        """Two-step Engle-Granger cointegration study with finite-sample MacKinnon response critical value."""
         a = np.asarray(series_a, dtype=float)
         b = np.asarray(series_b, dtype=float)
         mask = np.isfinite(a) & np.isfinite(b)
         a, b = a[mask], b[mask]
-        if len(a) < 25:
+        n_obs = len(a)
+        if n_obs < 25:
             return {"error": "Need at least 25 aligned observations for Engle-Granger cointegration."}
 
-        X = np.column_stack([np.ones(len(b)), b])
+        X = np.column_stack([np.ones(n_obs), b])
         beta, _, _, _ = np.linalg.lstsq(X, a, rcond=None)
         alpha, hedge_ratio = float(beta[0]), float(beta[1])
         spread = a - (alpha + hedge_ratio * b)
 
         adf = self.adf_stationarity_test(spread, lags=lags)
-        # Engle-Granger 5% critical threshold for 2 variables ~ -3.34
-        eg_crit_05 = -3.34
-        stat = adf.get("adf_statistic", 0.0)
-        gamma = adf.get("gamma_coeff", 0.0)
+        # MacKinnon (2010) 2-variable 5% finite-sample response surface (constant, no trend)
+        eg_crit_05 = -3.3377 - (5.967 / n_obs) - (8.98 / (n_obs ** 2))
+        stat = float(adf.get("adf_statistic", 0.0))
+        gamma = float(adf.get("gamma_coeff", 0.0))
         half_life = (-math.log(2.0) / math.log(1.0 + gamma)) if -1.0 < gamma < 0.0 else None
 
         return {
-            "n": int(len(a)),
+            "n": int(n_obs),
             "intercept": round(alpha, 6),
             "hedge_ratio": round(hedge_ratio, 6),
             "residual_adf_statistic": stat,
-            "engle_granger_5pct_critical": eg_crit_05,
+            "engle_granger_5pct_critical": round(eg_crit_05, 4),
             "is_cointegrated_at_05": bool(stat < eg_crit_05),
             "spread_mean": round(float(np.mean(spread)), 6),
             "spread_std": round(float(np.std(spread, ddof=1)), 6),

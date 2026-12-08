@@ -4,10 +4,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from indian_equity_agent.strategies.trend_following import TrendFollowingStrategy
-from indian_equity_agent.strategies.momentum_breakout import MomentumBreakoutStrategy
 from indian_equity_agent.strategies.mean_reversion import MeanReversionStrategy
-from indian_equity_agent.strategies.volatility_breakout import VolatilityBreakoutStrategy
+from indian_equity_agent.strategies.momentum_breakout import MomentumBreakoutStrategy
+from indian_equity_agent.strategies.trend_following import TrendFollowingStrategy
 
 
 @pytest.fixture

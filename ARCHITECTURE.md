@@ -1,54 +1,39 @@
-# ARCHITECTURE — ApexQuant System Design
+# ARCHITECTURE — ApexQuant V2 Modular Design
 
-## 1. Architectural Overview
+## 1. Dual-Layer Migration Topology (`src/apexquant/` + `indian_equity_agent/` Shims)
 
-ApexQuant separates **Research, Validation, Storage, and Execution Simulation** into loosely coupled Python sub-packages under `indian_equity_agent/`:
+ApexQuant V2 introduces a decoupled domain architecture under [`src/apexquant/`](src/apexquant/) while maintaining thin backward-compatible shims under [`indian_equity_agent/`](indian_equity_agent/) so existing web (`uvicorn indian_equity_agent.web.app:app`) and CLI entrypoints operate seamlessly:
 
+```text
++-------------------------------------------------------------------------------+
+|                     ApexQuant Research Workstation & API                      |
+|   frontend/workstation.html  |  web/research_api.py  |  observability/        |
+|   apexquant/api/security.py (Constant-time Bearer + IP RateLimitMiddleware)   |
++---------------------------------------+---------------------------------------+
+                                        |
+      +---------------------------------+---------------------------------+
+      v                                 v                                 v
++-----------------------+     +-----------------------+     +-----------------------+
+| Data & Market Layer   |     | Research & Models     |     | Simulation & Risk     |
+|-----------------------|     |-----------------------|     |-----------------------|
+| apexquant/data/       | --> | apexquant/features/   | --> | apexquant/backtesting/|
+|  storage (Postgres &  |     |  price, vol, events   |     |  event_clock, ledger, |
+|  SQLite + Parquet/    |     |  FeatureRegistry      |     |  vectorized sweeps    |
+|  DuckDB)              |     | apexquant/research/   |     | indian_equity_agent/  |
+|  validation (jump &   |     |  stats (HC3 + NW HAC, |     |  risk/ (12 veto rules |
+|  OHLC auditor)        |     |  ADF via statsmodels) |     |  incl. ResearchGuard) |
+| apexquant/market/     |     |  hypotheses, validation|     |  execution/ (isolated |
+|  corporate_actions,   |     | apexquant/models/     |     |  live broker adapters)|
+|  PIT universes        |     |  SHA-256 artifacts,   |     |                       |
+|                       |     |  sklearn & PDP        |     |                       |
++-----------------------+     +-----------------------+     +-----------------------+
 ```
-+-----------------------------------------------------------------------------+
-|                         Web Research Workstation & CLI                      |
-|   web/app.py  |  web/research_api.py  |  web/research_ui.py  |  cli/main.py |
-+------------------------------------+----------------------------------------+
-                                     |
-         +---------------------------+---------------------------+
-         v                           v                           v
-+------------------+      +---------------------+      +----------------------+
-| Data & Storage   |      | Quantitative Engine |      | Simulation & Risk    |
-|------------------|      |---------------------|      |----------------------|
-| data_platform/   | ---> | intelligence/       | ---> | backtest/            |
-| storage/         |      | features/           |      | risk/ (Veto Layer)   |
-| market_data/     |      | regimes/            |      | execution/           |
-|                  |      | research/           |      | monitoring/          |
-|                  |      | models/             |      |                      |
-+------------------+      +---------------------+      +----------------------+
-```
 
-## 2. Core Component Responsibilities
+## 2. Key Architectural Guarantees
 
-### A. Core Infrastructure (`core/`, `config.py`)
-- `config.py`: Pydantic settings covering `MarketConfig`, `RiskConfig`, `AIConfig`, `BrokerConfig`, `StatutoryCostConfig`, `ResearchConfig`, `StorageConfig`, and `SecurityConfig`.
-- `core/models.py`: Execution and market models (`Bar`, `Tick`, `Instrument`, `Order`, `Position`, `PortfolioState`, `StrategySignal`, `AIAnalysisOutput`, `RiskDecision`).
-- `core/research_models.py`: Research contracts (`EpistemicStatus`, `DataProvenance`, `DataQualityReport`, `CorporateActionRecord`, `MarketEventRecord`, `HypothesisSpec`, `StatisticalTestResult`, `RegimeObservation`, `ModelArtifactMetadata`, `ExperimentRecord`).
-- `core/logging_utils.py`: Structured JSON formatter and `SecretRedactingFilter`.
-
-### B. Market Data & Storage (`data_platform/`, `storage/`, `market_data/`)
-- `MarketDataPipeline` (`data_platform/__init__.py`) orchestrates multi-provider acquisition, request throttling, rate-limit backoff tracking, IST timestamp normalization, duplicate/missing/structural OHLC/staleness auditing, and versioned persistence.
-- `AnalyticalDatasetStore` persists immutable snapshot files (`parquet` if `pyarrow` is installed, else `csv.gz`) keyed by SHA-256 content hashes and supports analytical SQL queries via `duckdb` (if installed) or in-memory SQLite.
-- `MetadataStore` maintains SQLite (`data/research_metadata.db`, or PostgreSQL when `POSTGRES_DSN` + `psycopg` are configured) with tracked `schema_migrations`, `companies`, `dataset_versions`, `corporate_actions`, `market_events`, `experiments`, and `model_registry`.
-
-### C. Event Intelligence, Features, Regimes, Models
-- `intelligence/`: 14-class financial event taxonomy, word-boundary entity resolution (avoiding conflating sister companies such as Tata Steel vs TCS), SHA-256 deduplication, and explicit separation of `event_timestamp` vs `publication_timestamp` vs `extraction_timestamp`.
-- `features/` & `indicators/`: Strictly causal technical, volatility, liquidity, benchmark contextual, fundamental, and point-in-time event features. No backward-fill (`.bfill()`) operations.
-- `regimes/`: Chronological rule/Bayesian quantile classifier, diagonal GMM via EM, Forward-filtered 1D Gaussian HMM (Baum-Welch training; causal Forward filtering at inference), and K-Means clustering.
-- `models/`: Baseline benchmarks (`HistoricalMeanBaseline`, `MajorityClassBaseline`), `RidgeLinearModel`, `LogisticRegressionModel`, `GradientBoostedClassifier`, `RandomForestStumpsClassifier`, `PlattProbabilityCalibrator`, and `ModelEvaluator` (classification, probability calibration, PSI/KS drift, permutation feature importance).
-
-### D. Statistical Research, Backtesting & Independent Risk Controls
-- `research/`: Descriptive statistics, correlations, t-tests, Welch/Mann-Whitney, seeded block bootstrap, HC3 OLS, EWMA/Parkinson volatility, ACF/Ljung-Box, ADF stationarity, Engle-Granger cointegration, multiple-testing adjustment (Bonferroni, Holm, Benjamini-Hochberg), Bayesian conjugate models, Market-Model Event Studies, and `ExperimentTracker`.
-- `backtest/`: Next-bar-open or close fills, benchmark comparison curves, timeframe-aware annualization, NSE/Groww roundtrip charges (`IndianCostCalculator`), purged walk-forward splits (`ChronologicalSplitter`), and cost/slippage sensitivity sweeps (`BacktestResearchSuite`).
-- `risk/`: Deterministic pre-trade `RiskEngine` enforcing 12 rules including `ResearchExecutionGuardRule` (which blocks live broker execution while `research_mode=True` and `allow_live_execution=False`).
-
-## 3. Data & Control Flow Guarantees
-
-1. **No AI Direct Order Path**: AI models produce structured telemetry or confidence scores; all simulated/order actions pass through deterministic risk checks.
-2. **Causal Integrity**: All indicator transformations are causal; all model evaluations split strictly on chronological timestamps with optional purge gaps.
-3. **Fail-Closed Research Posture**: Live brokerage routing is locked off in web startup and risk rules during research mode.
+1. **Protocol-First Interfaces (`src/apexquant/core/interfaces.py`)**: Defines explicit runtime-checkable contracts (`MarketDataProvider`, `FeatureTransformer`, `QuantModelProtocol`, `BrokerAdapterProtocol`, `AnalyticalStoreProtocol`).
+2. **Survivorship & Corporate Action Integrity (`src/apexquant/market/`)**: Supports split/bonus/dividend historical backward price adjustments, portfolio cash dividend & split execution on ex-dates, and point-in-time listing/delisting universe queries (`PointInTimeUniverse`).
+3. **Honest Storage Dialect (`src/apexquant/data/storage/`)**: `MetadataStore` supports true PostgreSQL dialect SQL via `psycopg` alongside local SQLite, and transparently transitions to `sqlite_fallback` (recording `backend_fallback_reason`) if PostgreSQL is unreachable instead of misreporting its backend.
+4. **Tamper-Evident Model Artifacts (`src/apexquant/models/persistence.py`)**: Serializes fitted weights, scaler parameters, decision stumps, and Platt calibrators to deterministic JSON protected by SHA-256 checksums (`zero pickle deserialization`).
+5. **Security & Rate Limiting (`src/apexquant/api/security.py`)**: Constant-time `hmac.compare_digest` Bearer auth protects all state-mutating/compute `POST` routes across both `/api/trader/*` and `/api/research/*`; sliding-window `RateLimitMiddleware` enforces per-client request budgets; `frontend/workstation.html` escapes all dynamic values via `esc()`.
+6. **Fail-Closed Non-Live Posture**: `RESEARCH_MODE=true` and `ALLOW_LIVE_EXECUTION=false` lock out real-money brokerage execution at app lifespan, `AutonomousTraderService`, and `RiskEngine` (`ResearchExecutionGuardRule`).

@@ -6,9 +6,10 @@ EMA, SMA, Supertrend, ADX, and intraday session-anchored VWAP.
 
 from __future__ import annotations
 
+from typing import Tuple
+
 import numpy as np
 import pandas as pd
-from typing import Tuple
 
 
 def compute_sma(series: pd.Series, period: int) -> pd.Series:

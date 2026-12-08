@@ -14,6 +14,7 @@ import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
 import numpy as np
 import pandas as pd
 
@@ -316,10 +317,12 @@ class PlattProbabilityCalibrator:
 
 
 class QuantModelRegistry:
-    """Trains, calibrates, compares against baselines, and persists model metadata."""
+    """Trains, calibrates, persists fitted artifacts/checksums, compares vs baselines, and reloads models."""
 
-    def __init__(self, metadata_store: Optional[MetadataStore] = None):
+    def __init__(self, metadata_store: Optional[MetadataStore] = None, artifact_dir: Optional[Path] = None):
         self.metadata_store = metadata_store or MetadataStore()
+        self.artifact_dir = artifact_dir or (self.metadata_store.db_path.parent / "models")
+        self.artifact_dir.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
     def compute_permutation_importance(
@@ -404,6 +407,17 @@ class QuantModelRegistry:
 
         feat_imp = self.compute_permutation_importance(model, X_val, y_val, seed=model.seed)
         model_id = f"MDL_{model.model_family}_{uuid.uuid4().hex[:8]}"
+        art_path: Optional[str] = None
+        art_sha: Optional[str] = None
+        try:
+            from apexquant.models.persistence import save_artifact_file
+
+            target = self.artifact_dir / f"{model_id}.json"
+            art_sha = save_artifact_file(target, model, calibrator)
+            art_path = str(target)
+        except TypeError:
+            # Optional external estimators (e.g., Sklearn/PyTorch) log metadata cleanly without unsafe pickle
+            pass
 
         meta = ModelArtifactMetadata(
             model_id=model_id,
@@ -419,6 +433,8 @@ class QuantModelRegistry:
             metrics=scalar_metrics,
             calibration_metrics=cal_metrics,
             feature_importance=feat_imp,
+            artifact_path=art_path,
+            artifact_sha256=art_sha,
             is_baseline=("baseline" in model.model_family),
             is_calibrated=(calibrator is not None),
             limitations=[
@@ -428,3 +444,19 @@ class QuantModelRegistry:
         )
         self.metadata_store.save_model_metadata(meta)
         return meta, calibrator
+
+    def load_model(
+        self,
+        model_id: str,
+    ) -> Tuple[BaseQuantModel, Optional[PlattProbabilityCalibrator], ModelArtifactMetadata]:
+        """Reloads persisted model weights + calibrator after verifying SHA-256 integrity."""
+        from apexquant.models.persistence import load_artifact_file
+
+        matches = [m for m in self.metadata_store.list_models(limit=200) if m.model_id == model_id]
+        if not matches:
+            raise KeyError(f"Model '{model_id}' not found in registry.")
+        meta = matches[0]
+        if not meta.artifact_path:
+            raise ValueError(f"Model '{model_id}' has no persisted artifact path.")
+        model, calibrator = load_artifact_file(Path(meta.artifact_path), expected_sha256=meta.artifact_sha256)
+        return model, calibrator, meta

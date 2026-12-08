@@ -15,8 +15,11 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
 import requests
 
+from ..config import settings
+from ..core.exceptions import BrokerConnectionError
 from ..core.models import (
     Order,
     OrderSide,
@@ -26,10 +29,8 @@ from ..core.models import (
     Position,
     ProductType,
 )
-from ..config import settings
-from ..core.exceptions import BrokerConnectionError
-from ..risk.kill_switch import KillSwitch
 from ..market_data.calendar import IndianMarketCalendar
+from ..risk.kill_switch import KillSwitch
 from .base_broker import BaseBroker
 
 logger = logging.getLogger("indian_equity_agent.execution.groww")
@@ -88,29 +89,29 @@ class GrowwBroker(BaseBroker):
         self._ensure_client()
 
     @staticmethod
-    def _detect_public_ip() -> str:
-        """Fetches the configured static IP or dynamically detects public IP without hardcoded literals."""
-        override = os.getenv("GROWW_WHITELISTED_IP") or os.getenv("STATIC_IP")
-        if override:
-            return override.strip()
+    def _probe_external_ip() -> str:
+        """Queries public IP echo endpoints over HTTPS with strict timeout."""
         for url in ("https://api.ipify.org", "https://ipv4.icanhazip.com", "https://ifconfig.me/ip"):
             try:
-                import urllib.request
-                return urllib.request.urlopen(url, timeout=3).read().decode("utf-8").strip()
+                resp = requests.get(url, timeout=3)
+                if resp.status_code == 200 and resp.text.strip():
+                    return resp.text.strip()
             except Exception:
                 continue
         return ""
 
     @staticmethod
+    def _detect_public_ip() -> str:
+        """Fetches the configured static IP or dynamically detects public IP without hardcoded literals."""
+        override = os.getenv("GROWW_WHITELISTED_IP") or os.getenv("STATIC_IP")
+        if override:
+            return override.strip()
+        return GrowwBroker._probe_external_ip()
+
+    @staticmethod
     def _get_live_network_ip() -> str:
         """Checks the underlying external IP of this machine if reachable; returns empty string otherwise."""
-        for url in ("https://api.ipify.org", "https://ipv4.icanhazip.com", "https://ifconfig.me/ip"):
-            try:
-                import urllib.request
-                return urllib.request.urlopen(url, timeout=3).read().decode("utf-8").strip()
-            except Exception:
-                continue
-        return ""
+        return GrowwBroker._probe_external_ip()
 
     def _load_portfolio_cache(self):
         """Loads persistent portfolio cache from disk if available."""
@@ -544,8 +545,8 @@ class GrowwBroker(BaseBroker):
                         quantity=qty_delta,
                         average_entry_price=order.price,
                         current_price=order.price,
-                        stop_loss=order.stop_loss,
-                        target_price=order.target_price,
+                        stop_loss=order.stop_loss or 0.0,
+                        target_price=order.target_price or 0.0,
                     )
             self._cached_positions = pos_dict
             self._cached_positions_ts = time.time()

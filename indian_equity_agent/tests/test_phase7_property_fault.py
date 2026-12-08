@@ -1,6 +1,5 @@
 """Phase 7 Tests: Invariants, Statistical Properties, Fault Injection, and Security Controls."""
 
-import math
 import numpy as np
 import pandas as pd
 import pytest

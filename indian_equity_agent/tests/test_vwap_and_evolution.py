@@ -1,11 +1,8 @@
-import pytest
-import pandas as pd
 import numpy as np
-from datetime import datetime
+import pandas as pd
 
+from indian_equity_agent.strategies.evolution import StrategyEvolutionEngine
 from indian_equity_agent.strategies.vwap_reversion import VWAPReversionStrategy
-from indian_equity_agent.strategies.evolution import StrategyEvolutionEngine, TradeRecord
-from indian_equity_agent.core.models import Position, ProductType
 
 
 def test_vwap_reversion_strategy():

@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from typing import List, Optional, Tuple
-from ..core.models import Bar, Tick, Instrument
-from ..core.exceptions import DataValidationError, StaleDataError
+
+from ..core.models import Bar, Instrument, Tick
 from .calendar import IndianMarketCalendar
 
 

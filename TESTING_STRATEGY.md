@@ -1,42 +1,36 @@
 # TESTING STRATEGY
 
-ApexQuant combines unit, integration, causality-regression, invariant/property, and fault-injection tests under `indian_equity_agent/tests/`.
+ApexQuant combines unit, integration, statistical differential (`scipy` / `statsmodels`), Hypothesis property-based tests, causality regression, fault-injection, and static analysis checks across `tests/` and `indian_equity_agent/tests/`.
 
 ---
 
-## 1. Test Categories
+## 1. Test Suites
 
-| Suite File(s) | Scope & Verification Target |
+| Suite Location | Verification Target |
 | :--- | :--- |
-| `test_cost_calculator.py`, `test_phase7_property_fault.py` | Exact NSE/Groww MIS & CNC statutory fees (Brokerage, STT, Stamp Duty, Exchange, SEBI, IPFT, GST) + mathematical monotonicity/positivity invariants across randomized inputs |
-| `test_indicators.py`, `test_audit_fixes.py`, `test_phase1_foundation.py` | Technical indicator correctness, NaN/Inf resilience, and strict zero-bfill causal invariance (`extract_features(df)[:k] == extract_features(df[:k])`) |
-| `test_market_data.py`, `test_phase2_data_storage.py` | IST market hours, holiday filtering, OHLC corruption exclusion, duplicate timestamp cleanup, provider rate-limit fallback, SHA-256 dataset versioning, DuckDB/SQLite querying |
-| `test_phase3_research.py` | Exact $t$-distribution p-values, HC3 OLS parameter recovery, ADF unit-root vs AR(1), Engle-Granger cointegration, Benjamini-Hochberg/Holm/Bonferroni corrections, Bayesian conjugacy, and Market-Model Event Study CAR recovery |
-| `test_phase4_intelligence.py` | Event taxonomy classification, company disambiguation (TCS vs Tata Steel), SHA-256 deduplication, chronological regime detection without future-bar leakage, ML baseline/linear/boosting calibration, PSI/KS drift checks |
-| `test_backtest.py`, `test_risk_engine.py`, `test_position_sizer.py`, `test_phase5_backtest_risk.py` | Next-bar-open backtests, purged walk-forward split gap verification, cost sensitivity sweeps, fail-closed AI filter, deterministic risk rules, `ResearchExecutionGuardRule` |
-| `test_groww_broker.py`, `test_paper_broker.py`, `test_exit_manager.py`, `test_market_scanner.py` | Mocked broker HTTP/SDK adapter behavior, IP whitelist/funds error classification, paper execution lifecycle |
-| `test_trader_service.py`, `test_phase6_web_research.py` | End-to-end research API handlers (`/api/research/*`), workstation HTML rendering, state isolation, manual liquidation flows |
+| `tests/test_apexquant_phase1.py` | Package structure, `apexquant` <-> `indian_equity_agent` shim parity, symbol normalization, Protocol compliance, `RateLimitMiddleware`, constant-time Bearer auth |
+| `tests/test_apexquant_phase2.py` | 2:1 Split + cash dividend continuity adjustments, `PointInTimeUniverse` survivorship audit, unexplained price-jump detection, PyArrow Parquet + DuckDB `read_parquet` SQL, honest PostgreSQL fallback |
+| `tests/test_apexquant_phase3.py` | Exact numerical differential checks vs `scipy.stats` and `statsmodels.adfuller`, Newey-West HAC covariance matrix parity vs `statsmodels.OLS(..., cov_type="HAC")`, `FeatureRegistry` causality invariance, `O(N log E)` binary-search PIT event alignment, `QuantitativeHypothesisRunner` |
+| `tests/test_apexquant_phase4.py` | Tamper-evident SHA-256 model JSON reload (`max_abs_diff == 0.0`), checksum tamper `ResearchIntegrityError`, `SklearnHistogramGBMClassifier`, 1D Partial Dependence |
+| `tests/test_apexquant_phase5.py` | `MultiAssetPortfolioLedger` split/dividend ex-date cash/share accounting, `MultiAssetEventBacktester` vs `VectorizedPortfolioEngine` differential parity, zero future-bar leakage |
+| `tests/test_apexquant_phase6.py` | Subsidiary/sector entity resolution, TF-cosine event novelty detection, causal analog filtering, primary vs secondary sentiment disagreement |
+| `tests/test_apexquant_phase7.py` | 12-section sanitized HTML workstation verification, XSS `esc()` presence, V2 research endpoints (`/market-observatory`, `/statistics/series`, `/health`, `/reports`), `verify_api_access` enforcement across all `POST` routes |
+| `tests/test_apexquant_phase8_hypothesis.py` | Hypothesis property tests (`40+` shrunken examples per invariant) for statutory tax arithmetic, symbol idempotency, zero-weight flat equity invariance, and split OHLC preservation |
+| `indian_equity_agent/tests/test_*.py` | Core broker adapters, statutory fee calculator invariants, risk engine rules, technical indicators, exit manager, audit logger, and legacy trader service |
 
 ---
 
-## 2. Execution & Environment Notes
+## 2. Static & Security Verification Gates
 
-### Running Offline Verification
 ```bash
-pytest indian_equity_agent/tests -v
+ruff check src indian_equity_agent
+mypy src indian_equity_agent
+bandit -c pyproject.toml -ll -r src indian_equity_agent
+pytest tests indian_equity_agent/tests -v --cov=src/apexquant --cov=indian_equity_agent --cov-report=term-missing
 ```
 
-### Windows Sandbox / Asyncio Self-Pipe Note
-On Python 3.12 on Windows, `asyncio` event loops (`test_trader_service_start_stop`, `test_fast_position_monitor_and_fee_guaranteed_exit`, `test_trader_state_persistence_and_market_timing_gate`) and Starlette `TestClient` (`test_web_api_endpoints`) open an internal loopback `AF_INET` `socketpair()` self-pipe (`proactor_events._make_self_pipe`). Under strict OS sandboxes that block loopback `accept()`, run the synchronous unit & integration suite:
+### Windows Sandbox Note
+Under OS sandboxes that restrict local TCP loopback `socketpair()` calls used by Windows `asyncio` `ProactorEventLoop` and Starlette `TestClient`, run the synchronous suite cleanly:
 ```bash
-pytest indian_equity_agent/tests -k "not start_stop and not fast_position and not market_timing_gate and not web_api_endpoints" -v
+pytest tests indian_equity_agent/tests -k "not start_stop and not fast_position and not market_timing_gate and not web_api_endpoints" -v
 ```
-In standard Windows user shells and GitHub Actions (`ubuntu-latest`), the complete test suite executes without restriction.
-
----
-
-## 3. Continuous Integration Checks (`docs/ci.workflow.template.yml`)
-- `ruff check indian_equity_agent` (Lint & import hygiene)
-- `bandit -c pyproject.toml -r indian_equity_agent` (Static security checks)
-- `mypy indian_equity_agent` (Static type checks)
-- `pytest indian_equity_agent/tests --cov=indian_equity_agent` (Full test verification)

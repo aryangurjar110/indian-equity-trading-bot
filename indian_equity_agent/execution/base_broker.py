@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Dict, List, Optional
-from ..core.models import Order, Position, PortfolioState
+from typing import Any, Dict, List
+
+from ..core.models import Order, PortfolioState, Position
 
 
 class BaseBroker(ABC):

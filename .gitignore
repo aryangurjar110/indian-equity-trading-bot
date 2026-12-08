@@ -10,6 +10,13 @@ data/kill_switch_state.json
 data/*.tmp
 data/research_metadata.db
 data/datasets/
+data/models/
+mlruns/
+mlflow.db
+.coverage
+htmlcov/
+*.egg-info/
+benchmarks/results/
 cloudflared.exe
 TradingAgents/
 .venv/

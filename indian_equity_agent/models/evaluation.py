@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Sequence, Tuple, Union
+
 import numpy as np
 import pandas as pd
+
+ArrayLike = Union[Sequence[int], Sequence[float], np.ndarray, pd.Series]
 
 
 class ModelEvaluator:
@@ -13,8 +16,8 @@ class ModelEvaluator:
 
     @staticmethod
     def classification_metrics(
-        y_true: Sequence[int],
-        y_prob: Sequence[float],
+        y_true: ArrayLike,
+        y_prob: Union[Sequence[float], np.ndarray, pd.Series],
         threshold: float = 0.5,
     ) -> Dict[str, float]:
         yt = np.asarray(y_true, dtype=int)
@@ -106,7 +109,10 @@ class ModelEvaluator:
         return float(ece), bins
 
     @staticmethod
-    def regression_metrics(y_true: Sequence[float], y_pred: Sequence[float]) -> Dict[str, float]:
+    def regression_metrics(
+        y_true: Union[Sequence[float], np.ndarray, pd.Series],
+        y_pred: Union[Sequence[float], np.ndarray, pd.Series],
+    ) -> Dict[str, float]:
         yt = np.asarray(y_true, dtype=float)
         yp = np.asarray(y_pred, dtype=float)
         mask = np.isfinite(yt) & np.isfinite(yp)

@@ -11,8 +11,9 @@ import json
 import logging
 import time
 from typing import Any, Dict, Optional
-from ..core.models import AIAnalysisOutput, StrategySignal
+
 from ..config import settings
+from ..core.models import AIAnalysisOutput, StrategySignal
 from .prompts import ANALYSIS_PROMPT_TEMPLATE, SYSTEM_PROMPT
 from .schema import GeminiAnalysisResponse
 
@@ -137,3 +138,4 @@ class GeminiMarketAnalyst:
                     continue
                 logger.error(f"Gemini AI analysis error for {symbol}: {e}")
                 return self._fallback_decision(symbol, f"Exception during AI inference: {str(e)}")
+        return self._fallback_decision(symbol, "Exhausted Gemini retry attempts")

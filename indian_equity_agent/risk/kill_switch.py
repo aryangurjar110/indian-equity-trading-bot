@@ -10,7 +10,8 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Optional
+
 from ..config import settings
 from ..market_data.calendar import IndianMarketCalendar
 

@@ -7,12 +7,11 @@ combined with RSI exhaustion and volume surge to capture high-probability revers
 from __future__ import annotations
 
 import logging
-from typing import Optional
-import numpy as np
+
 import pandas as pd
 
-from .base import BaseStrategy, StrategySignal
 from ..indicators.price_action import extract_features, get_latest_feature_snapshot
+from .base import BaseStrategy, StrategySignal
 
 logger = logging.getLogger("indian_equity_agent.strategies.vwap_reversion")
 

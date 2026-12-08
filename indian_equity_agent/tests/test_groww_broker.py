@@ -1,14 +1,15 @@
 """Unit tests for Groww Broker Adapter."""
 
 from unittest.mock import MagicMock, patch
+
 import pytest
 
-from indian_equity_agent.execution.groww_broker import GrowwBroker
-from indian_equity_agent.execution import create_broker
-from indian_equity_agent.core.models import Order, OrderSide, OrderStatus, ProductType, OrderType
-from indian_equity_agent.core.exceptions import BrokerConnectionError
-from indian_equity_agent.risk.kill_switch import KillSwitch
 from indian_equity_agent.config import settings
+from indian_equity_agent.core.exceptions import BrokerConnectionError
+from indian_equity_agent.core.models import Order, OrderSide, OrderStatus, OrderType, ProductType
+from indian_equity_agent.execution import create_broker
+from indian_equity_agent.execution.groww_broker import GrowwBroker
+from indian_equity_agent.risk.kill_switch import KillSwitch
 
 
 @pytest.fixture(autouse=True)

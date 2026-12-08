@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from typing import Any, Dict, Tuple
+
 import numpy as np
 import pandas as pd
+
 from .technical import (
+    compute_adx,
     compute_atr,
     compute_bollinger_bands,
     compute_ema,
@@ -13,7 +16,6 @@ from .technical import (
     compute_rsi,
     compute_sma,
     compute_supertrend,
-    compute_adx,
     compute_vwap,
 )
 

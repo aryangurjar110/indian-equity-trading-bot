@@ -1,18 +1,17 @@
 """Unit tests for AutonomousTraderService and Web Mission Control Endpoints."""
 
-import pytest
 import asyncio
 import time
+
+import pytest
 from fastapi.testclient import TestClient
 
-from indian_equity_agent.web.trader_service import AutonomousTraderService
-from indian_equity_agent.execution.paper_broker import PaperBroker
-from indian_equity_agent.risk.kill_switch import KillSwitch
-from indian_equity_agent.risk.engine import RiskEngine
-from indian_equity_agent.ai_engine.gemini_analyst import GeminiMarketAnalyst
 from indian_equity_agent.core.models import Order, OrderSide, OrderType, ProductType
+from indian_equity_agent.execution.paper_broker import PaperBroker
 from indian_equity_agent.market_data.calendar import IndianMarketCalendar
+from indian_equity_agent.risk.kill_switch import KillSwitch
 from indian_equity_agent.web.app import app
+from indian_equity_agent.web.trader_service import AutonomousTraderService
 
 
 @pytest.mark.anyio
@@ -151,8 +150,8 @@ def test_web_api_endpoints():
     )
 
     # Test /api/status with active open position
-    from indian_equity_agent.web.app import shared_broker
     from indian_equity_agent.core.models import Position
+    from indian_equity_agent.web.app import shared_broker
     if shared_broker:
         test_pos = Position(
             symbol="BEL",
@@ -185,9 +184,9 @@ def test_web_api_endpoints():
 
 
 def test_intelligent_strategy_selection(tmp_path):
-    import numpy as np
-    import pandas as pd
     from datetime import datetime, timedelta
+
+    import pandas as pd
 
     ks = KillSwitch()
     broker = PaperBroker(initial_capital=500000.0)
