@@ -18,9 +18,8 @@ if sys.platform == "win32":
             reconf = getattr(stream, "reconfigure", None)
             if callable(reconf):
                 reconf(encoding="utf-8")
-    except Exception as e:
-        import logging
-        logging.debug(f"Failed to reconfigure standard streams: {e}")
+    except Exception:
+        pass
 
 console = Console(legacy_windows=False)
 
