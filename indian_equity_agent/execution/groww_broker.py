@@ -89,7 +89,7 @@ class GrowwBroker(BaseBroker):
 
     @staticmethod
     def _detect_public_ip() -> str:
-        """Fetches the configured static IP or dynamically detects public IP."""
+        """Fetches the configured static IP or dynamically detects public IP without hardcoded literals."""
         override = os.getenv("GROWW_WHITELISTED_IP") or os.getenv("STATIC_IP")
         if override:
             return override.strip()
@@ -99,18 +99,18 @@ class GrowwBroker(BaseBroker):
                 return urllib.request.urlopen(url, timeout=3).read().decode("utf-8").strip()
             except Exception:
                 continue
-        return "152.59.27.230"
+        return ""
 
     @staticmethod
     def _get_live_network_ip() -> str:
-        """Always checks the real underlying external IP of this machine."""
+        """Checks the underlying external IP of this machine if reachable; returns empty string otherwise."""
         for url in ("https://api.ipify.org", "https://ipv4.icanhazip.com", "https://ifconfig.me/ip"):
             try:
                 import urllib.request
                 return urllib.request.urlopen(url, timeout=3).read().decode("utf-8").strip()
             except Exception:
                 continue
-        return "152.56.177.0"
+        return ""
 
     def _load_portfolio_cache(self):
         """Loads persistent portfolio cache from disk if available."""
@@ -436,8 +436,8 @@ class GrowwBroker(BaseBroker):
             "ucc": self._ucc or "Disconnected",
             "message": display_msg,
             "ip_whitelist_required": False,
-            "public_ip": self._public_ip or "74.220.48.71",
-            "live_network_ip": self._get_live_network_ip(),
+            "public_ip": self._public_ip or "UNAVAILABLE",
+            "live_network_ip": self._get_live_network_ip() or "UNAVAILABLE",
         }
         self._cached_wallet_ts = now_ts
         self._cached_positions = {}
@@ -747,6 +747,61 @@ class GrowwBroker(BaseBroker):
         except Exception:
             return False
 
+    def _parse_position_item(self, item: Dict[str, Any]) -> Optional[Position]:
+        """Normalizes a single Groww position record without fabricating missing prices."""
+        qty = int(item.get("quantity", 0))
+        if qty == 0:
+            return None
+        sym = item.get("trading_symbol", item.get("symbol", ""))
+        avg_p = _to_float(
+            item.get("net_price")
+            or item.get("average_price")
+            or item.get("avg_price")
+            or item.get("credit_price")
+            or item.get("debit_price")
+            or item.get("buy_price")
+            or item.get("sell_price")
+            or 0.0
+        )
+        cur_p = _to_float(
+            item.get("last_price")
+            or item.get("ltp")
+            or item.get("lastPrice")
+            or item.get("lastTradedPrice")
+            or item.get("close_price")
+            or item.get("closePrice")
+            or 0.0
+        )
+        if cur_p <= 0:
+            try:
+                from ..market_data.yfinance_source import YFinanceSource
+                q = YFinanceSource().get_quote(sym)
+                if q and q.last_price > 0:
+                    cur_p = q.last_price
+            except Exception:
+                pass
+
+        if avg_p > 0 and cur_p > 0:
+            unrealized = (cur_p - avg_p) * qty if qty > 0 else (avg_p - cur_p) * abs(qty)
+        else:
+            unrealized = _to_float(item.get("unrealised_pnl") or item.get("pnl") or 0.0)
+
+        sl = round(avg_p * 1.015, 2) if qty < 0 and avg_p > 0 else (round(avg_p * 0.985, 2) if avg_p > 0 else 0.0)
+        tgt = round(avg_p * 0.97, 2) if qty < 0 and avg_p > 0 else (round(avg_p * 1.03, 2) if avg_p > 0 else 0.0)
+
+        pos = Position(
+            symbol=sym,
+            product=ProductType.MIS if item.get("product") == "MIS" else ProductType.CNC,
+            quantity=qty,
+            average_entry_price=avg_p,
+            current_price=cur_p,
+            stop_loss=sl,
+            target_price=tgt,
+            realized_pnl=_to_float(item.get("realised_pnl") or item.get("pnl") or 0.0),
+        )
+        pos.unrealized_pnl = round(unrealized, 2)
+        return pos
+
     def get_positions(self) -> Dict[str, Position]:
         """Fetches net positions from Groww with 20s TTL cache."""
         now_ts = time.time()
@@ -760,62 +815,9 @@ class GrowwBroker(BaseBroker):
                 data = client.get_positions_for_user(segment="CASH")
                 net_list = data.get("positions", []) if isinstance(data, dict) else []
                 for item in net_list:
-                    qty = int(item.get("quantity", 0))
-                    if qty == 0:
-                        continue
-                    sym = item.get("trading_symbol", item.get("symbol", ""))
-                    avg_p = _to_float(
-                        item.get("net_price")
-                        or item.get("average_price")
-                        or item.get("avg_price")
-                        or item.get("credit_price")
-                        or item.get("debit_price")
-                        or item.get("buy_price")
-                        or item.get("sell_price")
-                        or 0.0
-                    )
-                    cur_p = _to_float(
-                        item.get("last_price")
-                        or item.get("ltp")
-                        or item.get("lastPrice")
-                        or item.get("lastTradedPrice")
-                        or item.get("close_price")
-                        or item.get("closePrice")
-                        or 0.0
-                    )
-                    if cur_p <= 0:
-                        try:
-                            from ..market_data.yfinance_source import YFinanceSource
-                            q = YFinanceSource().get_quote(sym)
-                            if q and q.last_price > 0:
-                                cur_p = q.last_price
-                        except Exception:
-                            pass
-
-                    if avg_p <= 0 and cur_p > 0:
-                        avg_p = cur_p
-
-                    # Calculate live unrealized P&L
-                    if avg_p > 0 and cur_p > 0:
-                        unrealized = (cur_p - avg_p) * qty if qty > 0 else (avg_p - cur_p) * abs(qty)
-                    else:
-                        unrealized = _to_float(item.get("unrealised_pnl") or item.get("pnl") or 0.0)
-
-                    sl = round(avg_p * 1.015, 2) if qty < 0 else (round(avg_p * 0.985, 2) if avg_p > 0 else 0.0)
-                    tgt = round(avg_p * 0.97, 2) if qty < 0 else (round(avg_p * 1.03, 2) if avg_p > 0 else 0.0)
-
-                    pos = Position(
-                        symbol=sym,
-                        product=ProductType.MIS if item.get("product") == "MIS" else ProductType.CNC,
-                        quantity=qty,
-                        average_entry_price=avg_p,
-                        current_price=cur_p,
-                        stop_loss=sl,
-                        target_price=tgt,
-                        realized_pnl=_to_float(item.get("realised_pnl") or 0.0),
-                    )
-                    pos.unrealized_pnl = round(unrealized, 2)
-                    positions[sym] = pos
+                    pos = self._parse_position_item(item)
+                    if pos:
+                        positions[pos.symbol] = pos
                 self._cached_positions = positions
                 self._cached_positions_ts = now_ts
                 return positions
@@ -833,61 +835,9 @@ class GrowwBroker(BaseBroker):
             data = self._request("GET", "positions/user", timeout=5.0, record_failure=False)
             net_list = data.get("positions", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
             for item in net_list:
-                qty = int(item.get("quantity", 0))
-                if qty == 0:
-                    continue
-                sym = item.get("trading_symbol", item.get("symbol", ""))
-                avg_p = _to_float(
-                    item.get("net_price")
-                    or item.get("average_price")
-                    or item.get("avg_price")
-                    or item.get("credit_price")
-                    or item.get("debit_price")
-                    or item.get("buy_price")
-                    or item.get("sell_price")
-                    or 0.0
-                )
-                cur_p = _to_float(
-                    item.get("last_price")
-                    or item.get("ltp")
-                    or item.get("lastPrice")
-                    or item.get("lastTradedPrice")
-                    or item.get("close_price")
-                    or item.get("closePrice")
-                    or 0.0
-                )
-                if cur_p <= 0:
-                    try:
-                        from ..market_data.yfinance_source import YFinanceSource
-                        q = YFinanceSource().get_quote(sym)
-                        if q and q.last_price > 0:
-                            cur_p = q.last_price
-                    except Exception:
-                        pass
-
-                if avg_p <= 0 and cur_p > 0:
-                    avg_p = cur_p
-
-                if avg_p > 0 and cur_p > 0:
-                    unrealized = (cur_p - avg_p) * qty if qty > 0 else (avg_p - cur_p) * abs(qty)
-                else:
-                    unrealized = _to_float(item.get("unrealised_pnl") or item.get("pnl") or 0.0)
-
-                sl = round(avg_p * 1.015, 2) if qty < 0 else (round(avg_p * 0.985, 2) if avg_p > 0 else 0.0)
-                tgt = round(avg_p * 0.97, 2) if qty < 0 else (round(avg_p * 1.03, 2) if avg_p > 0 else 0.0)
-
-                pos = Position(
-                    symbol=sym,
-                    product=ProductType.MIS if item.get("product") == "MIS" else ProductType.CNC,
-                    quantity=qty,
-                    average_entry_price=avg_p,
-                    current_price=cur_p,
-                    stop_loss=sl,
-                    target_price=tgt,
-                    realized_pnl=_to_float(item.get("realised_pnl") or item.get("pnl") or 0.0),
-                )
-                pos.unrealized_pnl = round(unrealized, 2)
-                positions[sym] = pos
+                pos = self._parse_position_item(item)
+                if pos:
+                    positions[pos.symbol] = pos
             if positions or not self._cached_positions:
                 self._cached_positions = positions
                 self._cached_positions_ts = now_ts

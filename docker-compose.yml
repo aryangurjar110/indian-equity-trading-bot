@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: apexquant_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-apexquant}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-apexquant_research}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U apexquant"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  apexquant-web:
+    build: .
+    container_name: apexquant_app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      RESEARCH_MODE: "true"
+      ALLOW_LIVE_EXECUTION: "false"
+      BROKER_TYPE: "paper"
+      POSTGRES_DSN: "postgresql://apexquant:${POSTGRES_PASSWORD:-changeme_local_only}@postgres:5432/apexquant_research"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+
+volumes:
+  postgres_data:

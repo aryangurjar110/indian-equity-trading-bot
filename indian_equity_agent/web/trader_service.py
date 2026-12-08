@@ -112,10 +112,13 @@ class AutonomousTraderService:
             "volatility_breakout": VolatilityBreakoutStrategy(),
             "vwap_reversion": VWAPReversionStrategy(),
         }
-        self.evolution_engine = StrategyEvolutionEngine()
-
-        # Runner state
+        # Runner state & isolated persistence paths when state_file is overridden (e.g., tests/research)
         self.state_file = state_file if state_file is not None else (settings.project_root / "data" / "trader_state.json")
+        state_dir = self.state_file.parent
+        self.evolution_engine = StrategyEvolutionEngine(
+            state_file=state_dir / "strategy_evolution.json",
+            history_file=state_dir / "trade_journal.json",
+        )
         self.is_running = False
         self.was_running = False
         self._task: Optional[asyncio.Task] = None
@@ -417,6 +420,18 @@ class AutonomousTraderService:
                 "status": "ERROR_MARKET_CLOSED",
                 "message": err_msg,
                 "is_market_open": False,
+            }
+
+        is_paper_broker = self.broker.__class__.__name__ == "PaperBroker"
+        if not use_mock and not is_paper_broker and settings.research.research_mode and not settings.research.allow_live_execution:
+            lock_msg = (
+                "Live broker execution is disabled while RESEARCH_MODE=true and ALLOW_LIVE_EXECUTION=false. "
+                "Use paper simulation or explicitly authorize live execution in configuration."
+            )
+            self._log("RISK", f"🛡️ {lock_msg}", "WARNING")
+            return {
+                "status": "ERROR_RESEARCH_MODE_LOCKED",
+                "message": lock_msg,
             }
 
         self.use_mock_data = use_mock
@@ -942,9 +957,9 @@ class AutonomousTraderService:
             logger.info(f"Position sizing for {symbol} returned qty=0: {size_reason}")
             return
 
-        # 5b. Fee-Guaranteed Target Calculation:
-        # Dynamically set target to guarantee positive net profit after all Groww roundtrip charges
-        min_net_profit_floor = max(2.50, 0.003 * last_price * qty)  # Minimum ₹2.50 or 0.30% of position value
+        # 5b. Cost-Adjusted Target Calculation:
+        # Estimate roundtrip transaction friction so target placement accounts for statutory charges
+        min_net_profit_floor = max(2.50, 0.003 * last_price * qty)
         est_target = signal.suggested_target if signal.suggested_target > 0 else (last_price * 1.01 if signal.action == "BUY" else last_price * 0.99)
         est_costs = self.cost_calculator.calculate_roundtrip_costs(
             quantity=qty,
@@ -958,10 +973,10 @@ class AutonomousTraderService:
 
         if signal.action == "BUY":
             strat_pts = max(0.0, signal.suggested_target - last_price)
-            fee_guaranteed_target = round(last_price + max(strat_pts, min_required_pts), 2)
+            fee_adjusted_target = round(last_price + max(strat_pts, min_required_pts), 2)
         else:
             strat_pts = max(0.0, last_price - signal.suggested_target)
-            fee_guaranteed_target = round(last_price - max(strat_pts, min_required_pts), 2)
+            fee_adjusted_target = round(last_price - max(strat_pts, min_required_pts), 2)
 
         order = Order(
             order_id=f"AUTO_{int(datetime.now().timestamp())}_{norm_sym}",
@@ -972,7 +987,7 @@ class AutonomousTraderService:
             quantity=qty,
             price=last_price,
             stop_loss=signal.suggested_stop_loss,
-            target_price=fee_guaranteed_target,
+            target_price=fee_adjusted_target,
         )
 
         # 6. Independent Risk Engine Hard Veto

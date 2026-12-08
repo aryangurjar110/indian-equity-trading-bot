@@ -268,3 +268,50 @@ class CashSufficiencyRule(RiskRule):
                 f"Insufficient cash: Required ₹{total_required:.2f} (margin ₹{required_margin:.2f} [{prod_label}] + ₹{self.fees_buffer:.0f} buffer), Available cash ₹{portfolio.cash:.2f}.",
             )
         return True, None
+
+
+class DataFreshnessRule(RiskRule):
+    """Rejects orders if live quote telemetry supplied in context is stale."""
+
+    def __init__(self, max_age_seconds: float = 45.0):
+        super().__init__(name="DataFreshnessRule")
+        self.max_age_seconds = max_age_seconds
+
+    def evaluate(
+        self,
+        order: Order,
+        portfolio: PortfolioState,
+        instrument: Optional[Instrument] = None,
+        quote: Optional[Tick] = None,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[bool, Optional[str]]:
+        if quote is None:
+            return True, None
+        now = IndianMarketCalendar.now_ist()
+        if not IndianMarketCalendar.is_market_open(now):
+            return True, None
+        q_dt = IndianMarketCalendar.to_ist(quote.timestamp)
+        age = (now - q_dt).total_seconds()
+        if age > self.max_age_seconds:
+            return False, f"Quote for {order.symbol} is {age:.1f}s old (> {self.max_age_seconds:.0f}s tolerance)."
+        return True, None
+
+
+class ResearchExecutionGuardRule(RiskRule):
+    """Hard blocks live real-money execution whenever research_mode is active."""
+
+    def __init__(self):
+        super().__init__(name="ResearchExecutionGuardRule")
+
+    def evaluate(
+        self,
+        order: Order,
+        portfolio: PortfolioState,
+        instrument: Optional[Instrument] = None,
+        quote: Optional[Tick] = None,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[bool, Optional[str]]:
+        is_live = bool(context.get("is_live_broker", False)) if context else False
+        if is_live and settings.research.research_mode and not settings.research.allow_live_execution:
+            return False, "Live real-money execution blocked by deterministic Research Mode safety guard."
+        return True, None

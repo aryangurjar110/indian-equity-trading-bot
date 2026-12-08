@@ -19,9 +19,11 @@ class ConfidenceFilter:
         self,
         min_confidence: float = 0.60,
         allowed_risk_levels: Optional[list] = None,
+        allow_ai_offline_fallback: bool = False,
     ):
         self.min_confidence = min_confidence
         self.allowed_risk_levels = allowed_risk_levels or ["LOW", "MEDIUM"]
+        self.allow_ai_offline_fallback = allow_ai_offline_fallback
 
     def evaluate(
         self,
@@ -36,9 +38,11 @@ class ConfidenceFilter:
         if signal.action == "HOLD":
             return False, "Strategy generated HOLD (no trade setup)."
 
-        # If AI is in safe fallback due to quota/network error, allow quantitative rules-based execution
+        # Fail closed when AI is offline unless explicitly permitted by operator configuration
         if "AI Safe Fallback" in ai_output.reason:
-            return True, f"Rules-based execution: Strategy generated {signal.action} (AI offline/quota fallback)"
+            if not self.allow_ai_offline_fallback:
+                return False, f"Fail-closed rejection: {ai_output.reason}"
+            return True, f"Quant-only fallback execution: {signal.action}"
 
         # 2. Base check: AI action must match strategy action exactly
         if signal.action != ai_output.action:

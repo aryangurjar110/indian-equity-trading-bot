@@ -90,6 +90,46 @@ class StatutoryCostConfig(BaseModel):
     gst_pct: float = 0.18  # 18% on (Brokerage + Exchange turnover fee + SEBI fee + IPFT)
 
 
+class ResearchConfig(BaseModel):
+    """Quantitative research and validation controls."""
+    research_mode: bool = Field(
+        default_factory=lambda: os.getenv("RESEARCH_MODE", "true").lower() == "true"
+    )
+    allow_live_execution: bool = Field(
+        default_factory=lambda: os.getenv("ALLOW_LIVE_EXECUTION", "false").lower() == "true",
+        description="Real-money execution is disabled by default during research development.",
+    )
+    default_random_seed: int = 42
+    multiple_testing_alpha: float = 0.05
+    min_statistical_sample_size: int = 30
+    require_calibrated_probabilities: bool = True
+
+
+class StorageConfig(BaseModel):
+    """Multi-tier research data storage settings (PostgreSQL + Parquet + DuckDB + SQLite fallback)."""
+    postgres_dsn: str = Field(default_factory=lambda: os.getenv("POSTGRES_DSN", ""))
+    redis_url: str = Field(default_factory=lambda: os.getenv("REDIS_URL", ""))
+    parquet_dir: str = "data/datasets"
+    experiments_db: str = "data/experiments.db"
+    market_cache_ttl_seconds: int = 300
+
+
+class SecurityConfig(BaseModel):
+    """API authentication and CORS hardening controls."""
+    api_auth_token: str = Field(default_factory=lambda: os.getenv("APEXQUANT_API_TOKEN", ""))
+    allowed_origins: List[str] = Field(
+        default_factory=lambda: [
+            o.strip()
+            for o in os.getenv(
+                "CORS_ALLOWED_ORIGINS",
+                "http://localhost:8000,http://127.0.0.1:8000,http://localhost:3000",
+            ).split(",")
+            if o.strip()
+        ]
+    )
+    max_requests_per_minute: int = int(os.getenv("RATE_LIMIT_PER_MIN", "120"))
+
+
 class SystemConfig(BaseModel):
     """Master configuration aggregate."""
     project_root: Path = Path(__file__).resolve().parent.parent
@@ -100,18 +140,23 @@ class SystemConfig(BaseModel):
     ai: AIConfig = Field(default_factory=AIConfig)
     broker: BrokerConfig = Field(default_factory=BrokerConfig)
     costs: StatutoryCostConfig = Field(default_factory=StatutoryCostConfig)
+    research: ResearchConfig = Field(default_factory=ResearchConfig)
+    storage: StorageConfig = Field(default_factory=StorageConfig)
+    security: SecurityConfig = Field(default_factory=SecurityConfig)
 
     def validate_setup(self) -> List[str]:
         """Validates configuration sanity and returns a list of warnings or errors."""
         issues = []
-        if self.broker.broker_type == "kite":
+        if self.research.research_mode and self.research.allow_live_execution:
+            issues.append("Research mode is active alongside ALLOW_LIVE_EXECUTION=true; live orders remain blocked by risk guard unless explicitly switched.")
+        if self.broker.broker_type == "kite" and not self.research.research_mode:
             if not self.broker.kite_api_key or not self.broker.kite_access_token:
                 issues.append("Kite broker chosen but KITE_API_KEY or KITE_ACCESS_TOKEN is not set.")
-        elif self.broker.broker_type == "groww":
+        elif self.broker.broker_type == "groww" and not self.research.research_mode:
             if not self.broker.groww_api_key or not self.broker.groww_access_token:
                 issues.append("Groww broker chosen but GROWW_API_KEY or GROWW_ACCESS_TOKEN is not set.")
         if self.ai.enable_ai_analysis and not self.ai.api_key:
-            issues.append("AI analysis enabled but GEMINI_API_KEY is not set. AI will run in fallback safe mode.")
+            issues.append("AI analysis enabled but GEMINI_API_KEY is not set. AI inference runs in deterministic fallback mode.")
         return issues
 
 

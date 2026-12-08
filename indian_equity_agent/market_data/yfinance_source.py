@@ -169,8 +169,10 @@ class YFinanceSource(MarketDataSource):
         if last_price <= 0:
             raise DataValidationError(f"Could not retrieve real-time quote for {symbol}")
 
-        bid = round(last_price * 0.9998, 2)
-        ask = round(last_price * 1.0002, 2)
+        # YFinance does not supply reliable NSE L1 order-book depth/spread in fast_info/history.
+        # Keep bid/ask/qty at 0.0 / 0 instead of fabricating synthetic spreads.
+        bid = 0.0
+        ask = 0.0
 
         return Tick(
             symbol=symbol,
@@ -178,26 +180,20 @@ class YFinanceSource(MarketDataSource):
             last_price=round(last_price, 2),
             bid=bid,
             ask=ask,
-            bid_qty=100,
-            ask_qty=100,
+            bid_qty=0,
+            ask_qty=0,
             volume=vol,
         )
 
     def get_instrument(self, symbol: str, price: Optional[float] = None) -> Instrument:
-        """Fetch instrument metadata and circuit boundaries."""
-        if price is not None and price > 0:
-            ltp = float(price)
-        else:
-            quote = self.get_quote(symbol)
-            ltp = quote.last_price
-        # Standard NSE 20% circuit band approximation for equities
+        """Fetch instrument metadata; leaves unknown circuit/sector fields unset rather than fabricating."""
         return Instrument(
             symbol=symbol,
             exchange="NSE",
             tick_size=0.05,
             lot_size=1,
-            upper_circuit=round(ltp * 1.20, 2),
-            lower_circuit=round(ltp * 0.80, 2),
-            sector="NSE Equities",
+            upper_circuit=0.0,
+            lower_circuit=0.0,
+            sector=None,
             is_tradable=True,
         )

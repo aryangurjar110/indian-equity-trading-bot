@@ -14,14 +14,16 @@ from __future__ import annotations
 import logging
 import os
 import time
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, FileResponse
 from pydantic import BaseModel
 
 from ..config import settings
+from ..core.logging_utils import configure_structured_logging
 from ..market_data.calendar import IndianMarketCalendar
 from ..market_data.yfinance_source import YFinanceSource
 from ..core.models import OrderSide, ProductType
@@ -31,31 +33,26 @@ from ..risk.kill_switch import KillSwitch
 from ..risk.engine import RiskEngine
 from ..ai_engine.gemini_analyst import GeminiMarketAnalyst
 from .trader_service import AutonomousTraderService
+from .research_api import research_router
+from .research_ui import RESEARCH_WORKSTATION_HTML
 
+configure_structured_logging(json_format=True)
 logger = logging.getLogger("indian_equity_agent.web")
 
-# Enforce Groww broker
-settings.broker.broker_type = "groww"
-
-app = FastAPI(title="Indian Equities Trading Terminal", version="2.5.0")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# Persistent shared system singletons
+# Persistent shared system singletons (defaults to safe paper mode in research)
 shared_kill_switch = KillSwitch()
-shared_broker = create_broker(broker_type="groww", kill_switch=shared_kill_switch)
+_effective_broker_type = (
+    "paper"
+    if (settings.research.research_mode and not settings.research.allow_live_execution)
+    else settings.broker.broker_type
+)
+shared_broker = create_broker(broker_type=_effective_broker_type, kill_switch=shared_kill_switch)
 shared_risk_engine = RiskEngine(kill_switch=shared_kill_switch)
 shared_ai_analyst = GeminiMarketAnalyst()
 cost_calculator = IndianCostCalculator()
 data_source = YFinanceSource()
 
-# Autonomous Continuous Trading Background Engine
+# Autonomous Background Runner (never auto-executes real trades in research mode)
 trader_service = AutonomousTraderService(
     broker=shared_broker,
     kill_switch=shared_kill_switch,
@@ -64,33 +61,37 @@ trader_service = AutonomousTraderService(
 )
 
 
-@app.on_event("startup")
-async def on_startup():
-    logger.info("Initializing Indian Equities Autonomous Trading Mission Control...")
-    now_ist = IndianMarketCalendar.now_ist()
-    if IndianMarketCalendar.is_market_open(now_ist) and not shared_kill_switch.is_active:
-        logger.info("NSE Market is OPEN during server start. Auto-launching autonomous trading loop...")
-        await trader_service.start(
-            watchlist=trader_service.watchlist,
-            strategy=trader_service.strategy_name,
-            scan_interval=trader_service.scan_interval_seconds,
-            max_loss_inr=trader_service.max_loss_inr,
-            target_profit_inr=trader_service.target_profit_inr,
-            runtime_minutes=trader_service.runtime_minutes,
-            use_mock=trader_service.use_mock_data,
-        )
-    elif trader_service.was_running and not shared_kill_switch.is_active:
+@asynccontextmanager
+async def lifespan(app_instance: FastAPI):
+    logger.info(
+        f"Initializing ApexQuant Research & Trading Workstation (research_mode={settings.research.research_mode}, broker={_effective_broker_type})..."
+    )
+    if (
+        not settings.research.research_mode
+        and settings.research.allow_live_execution
+        and trader_service.was_running
+        and not shared_kill_switch.is_active
+    ):
         await trader_service.auto_resume_if_previously_running()
     else:
         trader_service.is_running = False
         trader_service.current_state = "STOPPED"
         trader_service._save_persistent_state()
-
-
-@app.on_event("shutdown")
-def on_shutdown():
+    yield
     logger.info("Server shutting down, saving persistent state...")
     trader_service._save_persistent_state()
+
+
+app = FastAPI(title="ApexQuant Quantitative Research & Simulation Workstation", version="3.0.0", lifespan=lifespan)
+app.include_router(research_router)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.security.allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 
 
 def update_env_file(updates: Dict[str, str]):
@@ -152,6 +153,15 @@ class SettingsUpdateRequest(BaseModel):
     groww_access_token: Optional[str] = None
     max_loss_inr: Optional[float] = None
     target_profit_inr: Optional[float] = None
+
+
+def _verify_api_access(authorization: Optional[str] = Header(default=None)) -> None:
+    """Enforces Bearer token authentication on state-mutating endpoints when configured."""
+    expected = settings.security.api_auth_token
+    if not expected:
+        return
+    if not authorization or authorization != f"Bearer {expected}":
+        raise HTTPException(status_code=401, detail="Unauthorized: invalid or missing API token.")
 
 
 _cached_status_dict = None
@@ -299,7 +309,8 @@ def get_status():
             "is_squareoff_time": IndianMarketCalendar.is_squareoff_time(now_ist),
             "kill_switch_active": shared_kill_switch.is_active,
             "kill_switch_reason": shared_kill_switch.reason,
-            "broker_type": "GROWW",
+            "broker_type": _effective_broker_type.upper(),
+            "research_mode": settings.research.research_mode,
             "ai_enabled": settings.ai.enable_ai_analysis and bool(settings.ai.api_key),
             "trader": trader_status,
             "wallet": wallet_info,
@@ -332,7 +343,7 @@ def get_status():
                 "profit_to_achieve": profit_remaining,
                 "profit_progress_pct": profit_progress_pct,
                 "profit_achieved": profit_achieved,
-                "drawdown_pct": round(portfolio.current_drawdown_pct * 100, 2),
+            "drawdown_pct": round(portfolio.current_drawdown_pct * 100, 2),
                 "exposure_pct": round(portfolio.total_exposure_pct * 100, 2),
                 "open_positions_count": len(enhanced_positions),
             },
@@ -342,9 +353,7 @@ def get_status():
         _cached_status_ts = now_ts
         return res
     except Exception as e:
-        import traceback
-        tb = traceback.format_exc()
-        logger.error(f"Error in /api/status: {tb}")
+        logger.error("Error in /api/status: %s", e, exc_info=True)
         now_ist = IndianMarketCalendar.now_ist()
         wallet_info = shared_broker.get_wallet_margins() if shared_broker else {}
         w = wallet_info if isinstance(wallet_info, dict) else {}
@@ -362,7 +371,8 @@ def get_status():
             "is_squareoff_time": IndianMarketCalendar.is_squareoff_time(now_ist),
             "kill_switch_active": shared_kill_switch.is_active,
             "kill_switch_reason": shared_kill_switch.reason,
-            "broker_type": "GROWW",
+            "broker_type": settings.broker.broker_type.upper(),
+            "research_mode": settings.research.research_mode,
             "ai_enabled": settings.ai.enable_ai_analysis and bool(settings.ai.api_key),
             "trader": trader_service.get_status(),
             "wallet": w,
@@ -387,15 +397,13 @@ def get_status():
                 "open_positions_count": int(w.get("positions_count") or 0),
             },
             "positions": [],
-            "error": str(e),
-            "traceback": tb,
+            "error": "Internal status computation error. Check server logs.",
         }
 
 
 @app.get("/api/debug-status")
 def debug_status():
-    """Diagnostic endpoint to inspect individual status pipeline steps."""
-    import traceback
+    """Diagnostic endpoint to inspect individual status pipeline steps safely."""
     steps = {}
     try:
         steps["1_start"] = "ok"
@@ -407,20 +415,14 @@ def debug_status():
             "total_equity": p.total_equity,
             "positions_keys": list(p.positions.keys()),
         }
-        for sym, pos in p.positions.items():
-            steps[f"3_pos_{sym}"] = {
-                "qty": pos.quantity,
-                "avg_price": pos.average_entry_price,
-                "cur_price": pos.current_price,
-                "unrealized": pos.unrealized_pnl,
-            }
         w = shared_broker.get_wallet_margins()
-        steps["4_wallet"] = w
+        steps["4_wallet_status"] = w.get("status") if isinstance(w, dict) else "unknown"
         t = trader_service.get_status()
-        steps["5_trader"] = t
+        steps["5_trader_state"] = t.get("state") if isinstance(t, dict) else "unknown"
         return {"success": True, "steps": steps}
     except Exception as e:
-        return {"success": False, "steps": steps, "error": str(e), "traceback": traceback.format_exc()}
+        logger.error("Debug status failure: %s", e, exc_info=True)
+        return {"success": False, "steps": steps, "error": "Diagnostic error"}
 
 
 @app.get("/api/wallet")
@@ -429,7 +431,7 @@ def get_wallet():
     return shared_broker.get_wallet_margins()
 
 
-@app.post("/api/trader/start")
+@app.post("/api/trader/start", dependencies=[Depends(_verify_api_access)])
 async def start_trader(req: StartTraderRequest):
     """Starts continuous background autonomous trading loop."""
     # If the kill switch was active from a previous network glitch, clear it cleanly on explicit start
@@ -448,7 +450,7 @@ async def start_trader(req: StartTraderRequest):
     return res
 
 
-@app.post("/api/trader/stop")
+@app.post("/api/trader/stop", dependencies=[Depends(_verify_api_access)])
 async def stop_trader():
     """Stops continuous background autonomous trading loop."""
     res = await trader_service.stop()
@@ -481,13 +483,13 @@ async def clear_logs():
     return {"status": "ok", "message": "Logs cleared"}
 
 
-@app.post("/api/positions/close")
+@app.post("/api/positions/close", dependencies=[Depends(_verify_api_access)])
 def close_single_position(req: PositionCloseRequest):
     """Manually squares off an individual open position."""
     return trader_service.manual_close_position(req.symbol)
 
 
-@app.post("/api/positions/close-all")
+@app.post("/api/positions/close-all", dependencies=[Depends(_verify_api_access)])
 def close_all_positions():
     """Emergency close of all open positions at market price."""
     return trader_service.close_all_positions()
@@ -495,15 +497,17 @@ def close_all_positions():
 
 @app.get("/api/settings")
 def get_settings():
-    """Returns masked Groww credentials and current active risk limits."""
+    """Returns redacted credential status and current active research/risk limits."""
     return {
-        "broker_type": "groww",
+        "broker_type": settings.broker.broker_type,
+        "research_mode": settings.research.research_mode,
+        "allow_live_execution": settings.research.allow_live_execution,
         "gemini_api_key_set": bool(settings.ai.api_key),
-        "gemini_api_key_preview": f"{settings.ai.api_key[:6]}...{settings.ai.api_key[-4:]}" if settings.ai.api_key else "",
+        "gemini_api_key_preview": "Configured" if settings.ai.api_key else "",
         "groww_api_key_set": bool(settings.broker.groww_api_key),
-        "groww_api_key_preview": f"{settings.broker.groww_api_key[:4]}...{settings.broker.groww_api_key[-4:]}" if settings.broker.groww_api_key else "",
+        "groww_api_key_preview": "Configured" if settings.broker.groww_api_key else "",
         "groww_access_token_set": bool(settings.broker.groww_access_token),
-        "groww_access_token_preview": f"{settings.broker.groww_access_token[:8]}...{settings.broker.groww_access_token[-6:]}" if settings.broker.groww_access_token else "",
+        "groww_access_token_preview": "Configured" if settings.broker.groww_access_token else "",
         "max_loss_inr": trader_service.max_loss_inr,
         "target_profit_inr": trader_service.target_profit_inr,
         "runtime_minutes": trader_service.runtime_minutes,
@@ -513,12 +517,12 @@ def get_settings():
     }
 
 
-@app.post("/api/settings/save")
+@app.post("/api/settings/save", dependencies=[Depends(_verify_api_access)])
 def save_settings(req: SettingsUpdateRequest):
-    """Saves Groww API credentials & risk limits directly from browser, and persists to .env."""
+    """Saves API credentials & risk limits directly from browser without bypassing research safeguards."""
     global shared_broker, shared_ai_analyst
 
-    updates_to_env: Dict[str, str] = {"BROKER_TYPE": "groww"}
+    updates_to_env: Dict[str, str] = {}
 
     if req.gemini_api_key and req.gemini_api_key.strip():
         key = req.gemini_api_key.strip()
@@ -554,29 +558,33 @@ def save_settings(req: SettingsUpdateRequest):
     if req.target_profit_inr is not None and req.target_profit_inr > 0:
         trader_service.target_profit_inr = req.target_profit_inr
 
-    # Persist to .env
-    update_env_file(updates_to_env)
+    if updates_to_env:
+        update_env_file(updates_to_env)
 
-    # Re-initialize shared Groww broker
+    # Re-initialize broker respecting research safeguard (never force real broker while in research mode)
+    target_broker = (
+        "paper"
+        if (settings.research.research_mode and not settings.research.allow_live_execution)
+        else settings.broker.broker_type
+    )
     shared_broker = create_broker(
-        broker_type="groww",
+        broker_type=target_broker,
         kill_switch=shared_kill_switch,
     )
     trader_service.update_broker(shared_broker)
 
-    # Automatically clear authentication tripped kill switch and cooldowns
     if shared_kill_switch.is_active:
         shared_kill_switch.reset("AUTHORIZE_RESET_CONFIRMED")
-        trader_service._log("SYSTEM", "🟢 Emergency Kill Switch automatically reset after new Groww credentials saved.", "SUCCESS")
+        trader_service._log("SYSTEM", "Emergency Kill Switch reset after configuration update.", "INFO")
     trader_service._symbol_cooldown.clear()
 
     return {
         "status": "SUCCESS",
-        "message": "Groww credentials and limits successfully updated. Trading unlocked.",
+        "message": f"Settings updated safely (active broker: {target_broker.upper()}, research_mode={settings.research.research_mode}).",
     }
 
 
-@app.post("/api/kill-switch")
+@app.post("/api/kill-switch", dependencies=[Depends(_verify_api_access)])
 def manage_kill_switch(req: KillSwitchRequest):
     """Engages or resets the emergency circuit breaker."""
     if req.action == "trigger":
@@ -602,8 +610,15 @@ def get_lucide_js():
     raise HTTPException(status_code=404, detail="File not found")
 
 
-# Streamlined, Minimalist, Institutional Black Terminal Web Interface
 @app.get("/", response_class=HTMLResponse)
+@app.get("/research", response_class=HTMLResponse)
+def research_workstation_html():
+    """Minimal quantitative research, intelligence, model lab, and observability interface."""
+    return RESEARCH_WORKSTATION_HTML
+
+
+# Legacy Paper/Execution Simulation Terminal preserved at /terminal
+@app.get("/terminal", response_class=HTMLResponse)
 def index_html():
     return """<!DOCTYPE html>
 <html lang="en" class="dark">

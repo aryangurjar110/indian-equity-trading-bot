@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "apexquant-indian-equities"
+version = "3.0.0"
+description = "Quantitative Research, Market Intelligence, and Simulation Infrastructure for Indian Equities (NSE/BSE)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.8.0",
+    "python-dotenv>=1.0.1",
+    "requests>=2.32.0",
+    "pandas>=2.2.0",
+    "numpy>=1.26.0",
+    "yfinance>=0.2.40",
+    "growwapi>=1.5.0",
+    "google-genai>=0.1.0",
+    "pyotp>=2.9.0",
+    "pytz>=2024.1",
+    "cryptography>=42.0.0",
+]
+
+[project.optional-dependencies]
+research = [
+    "scipy>=1.13.0",
+    "scikit-learn>=1.5.0",
+    "statsmodels>=0.14.0",
+    "shap>=0.45.0",
+    "mlflow>=2.14.0",
+    "duckdb>=1.0.0",
+    "pyarrow>=16.0.0",
+    "psycopg[binary]>=3.2.0",
+]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-cov>=5.0.0",
+    "hypothesis>=6.100.0",
+    "ruff>=0.6.0",
+    "mypy>=1.11.0",
+    "bandit>=1.7.9",
+    "pre-commit>=3.8.0",
+    "httpx>=0.27.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["indian_equity_agent/tests"]
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers"
+markers = [
+    "slow: tests that require asyncio event loop or network",
+    "property: property-based Hypothesis tests",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+exclude = ["TradingAgents", "mingit", ".venv", "data", "logs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "S"]
+ignore = ["E501", "S101"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
+exclude = ["TradingAgents", "mingit", "tests"]
+
+[tool.coverage.run]
+source = ["indian_equity_agent"]
+omit = ["indian_equity_agent/tests/*", "indian_equity_agent/web/app.py"]
+
+[tool.bandit]
+exclude_dirs = ["indian_equity_agent/tests", "TradingAgents", "mingit"]
+skips = ["B101"]

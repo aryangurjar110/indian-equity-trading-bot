@@ -26,6 +26,22 @@ from .exceptions import (
     BrokerConnectionError,
 )
 
+from .research_models import (
+    EpistemicStatus,
+    EventCategory,
+    VerificationStatus,
+    DataProvenance,
+    DataQualityReport,
+    CorporateActionRecord,
+    MarketEventRecord,
+    HypothesisSpec,
+    StatisticalTestResult,
+    RegimeObservation,
+    ModelArtifactMetadata,
+    ExperimentRecord,
+)
+from .logging_utils import redact_secrets, configure_structured_logging
+
 __all__ = [
     "Bar",
     "Tick",
@@ -48,4 +64,18 @@ __all__ = [
     "KillSwitchActiveError",
     "InsufficientFundsError",
     "BrokerConnectionError",
+    "EpistemicStatus",
+    "EventCategory",
+    "VerificationStatus",
+    "DataProvenance",
+    "DataQualityReport",
+    "CorporateActionRecord",
+    "MarketEventRecord",
+    "HypothesisSpec",
+    "StatisticalTestResult",
+    "RegimeObservation",
+    "ModelArtifactMetadata",
+    "ExperimentRecord",
+    "redact_secrets",
+    "configure_structured_logging",
 ]

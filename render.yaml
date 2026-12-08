@@ -8,7 +8,9 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.0
+      - key: RESEARCH_MODE
+        value: "true"
+      - key: ALLOW_LIVE_EXECUTION
+        value: "false"
       - key: BROKER_TYPE
-        value: groww
-      - key: GROWW_WHITELISTED_IP
-        value: 74.220.48.71
+        value: paper

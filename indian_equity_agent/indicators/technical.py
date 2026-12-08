@@ -83,53 +83,44 @@ def compute_supertrend(
     period: int = 10,
     multiplier: float = 3.0,
 ) -> Tuple[pd.Series, pd.Series]:
-    """Supertrend indicator. Returns (supertrend_line, trend_direction: 1 for Bullish, -1 for Bearish)."""
-    atr = compute_atr(high, low, close, period).bfill().fillna(high - low)
+    """Supertrend indicator (strictly causal). Returns (supertrend_line, trend_direction: 1 or -1)."""
+    # Causal warmup: never use .bfill() which leaks future ATR values backward into earlier bars.
+    atr = compute_atr(high, low, close, period).fillna(high - low)
     hl2 = (high + low) / 2.0
-    basic_upper = hl2 + (multiplier * atr)
-    basic_lower = hl2 - (multiplier * atr)
+    b_up = (hl2 + (multiplier * atr)).to_numpy(dtype=float)
+    b_low = (hl2 - (multiplier * atr)).to_numpy(dtype=float)
+    c_arr = close.to_numpy(dtype=float)
+    n = len(c_arr)
 
-    upper_band = pd.Series(index=close.index, dtype=float)
-    lower_band = pd.Series(index=close.index, dtype=float)
-    trend = pd.Series(index=close.index, dtype=int)
+    up_arr = np.empty(n, dtype=float)
+    low_arr = np.empty(n, dtype=float)
+    tr_arr = np.empty(n, dtype=int)
 
-    for i in range(len(close)):
-        if i == 0 or np.isnan(upper_band.iloc[i - 1]):
-            upper_band.iloc[i] = basic_upper.iloc[i]
-            lower_band.iloc[i] = basic_lower.iloc[i]
-            trend.iloc[i] = 1
+    for i in range(n):
+        if i == 0 or np.isnan(up_arr[i - 1]):
+            up_arr[i] = b_up[i]
+            low_arr[i] = b_low[i]
+            tr_arr[i] = 1
             continue
 
-        prev_upper = upper_band.iloc[i - 1]
-        prev_lower = lower_band.iloc[i - 1]
-        prev_close = close.iloc[i - 1]
-        curr_close = close.iloc[i]
+        prev_up = up_arr[i - 1]
+        prev_low = low_arr[i - 1]
+        prev_c = c_arr[i - 1]
+        curr_c = c_arr[i]
 
-        # Upper band calculation
-        if basic_upper.iloc[i] < prev_upper or prev_close > prev_upper:
-            upper_band.iloc[i] = basic_upper.iloc[i]
+        up_arr[i] = b_up[i] if (b_up[i] < prev_up or prev_c > prev_up) else prev_up
+        low_arr[i] = b_low[i] if (b_low[i] > prev_low or prev_c < prev_low) else prev_low
+
+        prev_t = tr_arr[i - 1]
+        if prev_t == 1 and curr_c < low_arr[i]:
+            tr_arr[i] = -1
+        elif prev_t == -1 and curr_c > up_arr[i]:
+            tr_arr[i] = 1
         else:
-            upper_band.iloc[i] = prev_upper
+            tr_arr[i] = prev_t
 
-        # Lower band calculation
-        if basic_lower.iloc[i] > prev_lower or prev_close < prev_lower:
-            lower_band.iloc[i] = basic_lower.iloc[i]
-        else:
-            lower_band.iloc[i] = prev_lower
-
-        # Trend direction determination
-        prev_trend = trend.iloc[i - 1]
-        if prev_trend == 1 and curr_close < lower_band.iloc[i]:
-            trend.iloc[i] = -1
-        elif prev_trend == -1 and curr_close > upper_band.iloc[i]:
-            trend.iloc[i] = 1
-        else:
-            trend.iloc[i] = prev_trend
-
-    supertrend_line = pd.Series(
-        np.where(trend == 1, lower_band, upper_band),
-        index=close.index,
-    )
+    supertrend_line = pd.Series(np.where(tr_arr == 1, low_arr, up_arr), index=close.index)
+    trend = pd.Series(tr_arr, index=close.index, dtype=int)
     return supertrend_line, trend
 
 
@@ -170,4 +161,5 @@ def compute_vwap(df: pd.DataFrame) -> pd.Series:
         cum_tp_vol = (typical_price * vol).cumsum()
 
     vwap = cum_tp_vol / cum_vol.replace(0, np.nan)
-    return vwap.bfill().fillna(typical_price)
+    # Strictly causal fallback: forward-fill past VWAP or fall back to current typical price (no bfill look-ahead).
+    return vwap.ffill().fillna(typical_price)

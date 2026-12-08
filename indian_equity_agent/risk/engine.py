@@ -17,6 +17,7 @@ from .position_sizer import PositionSizer
 from .rules import (
     CashSufficiencyRule,
     CircuitLimitRule,
+    DataFreshnessRule,
     DuplicateOrderRule,
     KillSwitchRule,
     MarketSessionRule,
@@ -25,6 +26,7 @@ from .rules import (
     MaxOpenPositionsRule,
     MaxPortfolioExposureRule,
     MaxPositionSizeRule,
+    ResearchExecutionGuardRule,
     RiskRule,
 )
 
@@ -50,7 +52,9 @@ class RiskEngine:
         # Register deterministic rules
         self.rules: List[RiskRule] = [
             KillSwitchRule(self.kill_switch),
+            ResearchExecutionGuardRule(),
             MarketSessionRule(),
+            DataFreshnessRule(),
             MaxDailyLossRule(settings.risk.max_daily_loss_pct),
             MaxDrawdownRule(settings.risk.max_drawdown_pct),
             MaxOpenPositionsRule(settings.risk.max_open_positions),

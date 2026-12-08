@@ -8,6 +8,8 @@ __pycache__/
 logs/
 data/kill_switch_state.json
 data/*.tmp
+data/research_metadata.db
+data/datasets/
 cloudflared.exe
 TradingAgents/
 .venv/
