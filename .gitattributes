@@ -1,0 +1,6 @@
+# Ensure GitHub Linguist cleanly indexes PyO3 Rust sources as Rust rather than ambiguous .rs extensions
+*.rs linguist-language=Rust
+*.rs linguist-detectable=true
+*.rs linguist-vendored=false
+*.rs linguist-generated=false
+rust/apexquant_rs/Cargo.lock linguist-generated=true

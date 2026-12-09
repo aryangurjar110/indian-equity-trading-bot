@@ -3,6 +3,7 @@
 <p align="left">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB.svg" alt="Python 3.11 | 3.12"></a>
+  <a href="rust/apexquant_rs/Cargo.toml"><img src="https://img.shields.io/badge/Rust-PyO3%200.24-CE412B.svg" alt="Rust PyO3 0.24"></a>
   <a href="https://indian-equity-trading-bot.onrender.com/"><img src="https://img.shields.io/badge/Live%20Workstation-Render-00B4D8.svg" alt="Live Workstation on Render"></a>
   <a href="FALSIFY_REPORT.md"><img src="https://img.shields.io/badge/Research%20Standard-APEXQUANT%20FALSIFY-f59e0b.svg" alt="APEXQUANT FALSIFY"></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Default%20Posture-Paper%20%2F%20Non--Execution-10b981.svg" alt="Paper Non-Execution Default"></a>
