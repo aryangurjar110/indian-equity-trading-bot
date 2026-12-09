@@ -32,7 +32,7 @@ from apexquant.api.security import verify_api_access as _verify_api_access
 from ..ai_engine.gemini_analyst import GeminiMarketAnalyst
 from ..config import settings
 from ..core.logging_utils import configure_structured_logging
-from ..core.models import OrderSide
+from ..core.models import Order, OrderSide, OrderType, ProductType
 from ..core.symbols import format_nse_symbol, normalize_symbol
 from ..execution import create_broker
 from ..execution.base_broker import BaseBroker
@@ -72,6 +72,7 @@ groww_broker = GrowwBroker(
     access_token=settings.broker.groww_access_token,
     kill_switch=shared_kill_switch,
     lazy_init=True,
+    enforce_live_authorization=True,
 )
 if _vault_creds.get("groww_totp_secret"):
     groww_broker._totp_secret = _vault_creds["groww_totp_secret"]
@@ -907,6 +908,116 @@ def sync_groww_account():
         "holdings_count": len(holdings),
         "positions_count": len(positions),
         "orders_count": len(orders),
+    }
+
+
+class GrowwOrderDryRunRequest(BaseModel):
+    symbol: str
+    side: str = "BUY"
+    order_type: str = "LIMIT"
+    product: str = "CNC"
+    quantity: int = 1
+    price: float = 0.0
+    trigger_price: float = 0.0
+    exchange: str = "NSE"
+    validity: str = "DAY"
+    check_broker_margin: bool = True
+
+
+@app.get("/api/broker/groww/readiness")
+def get_groww_compliance_readiness():
+    """Verifies Groww API permissions, JWT expiry, static IP, OPS ceiling, and non-execution lock."""
+    return groww_broker.get_compliance_readiness().model_dump()
+
+
+@app.post("/api/broker/groww/refresh", dependencies=[Depends(_verify_api_access)])
+def refresh_groww_session(totp_code: Optional[str] = None):
+    """Attempts thread-safe session refresh/re-authentication without deleting saved keys."""
+    out = groww_broker.refresh_session(totp_code=totp_code)
+    _invalidate_status_cache()
+    return out
+
+
+@app.get("/api/broker/groww/market/{symbol}")
+def get_groww_live_quote(symbol: str, exchange: str = "NSE"):
+    """Fetches permitted real-time quote & circuit limits directly from GrowwAPI (never fabricates offline prices)."""
+    if not groww_broker.is_authenticated:
+        raise HTTPException(status_code=400, detail="Groww account must be connected to fetch permitted Groww market quotes.")
+    tick, meta = groww_broker.get_quote(symbol, exchange=exchange, segment="CASH")
+    inst = groww_broker.get_instrument(symbol, exchange=exchange)
+    return {
+        "quote": meta,
+        "tick": tick.model_dump(mode="json") if tick else None,
+        "instrument": inst.model_dump() if inst else None,
+    }
+
+
+@app.post("/api/broker/groww/orders/validate", dependencies=[Depends(_verify_api_access)])
+def validate_groww_order_dry_run(req: GrowwOrderDryRunRequest):
+    """Validates order geometry, tick rounding, RiskEngine rules & optional Groww margin WITHOUT submitting any trade."""
+    otype_raw = req.order_type.strip().upper()
+    if otype_raw == "MARKET":
+        otype = OrderType.MARKET
+    elif otype_raw == "SL":
+        otype = OrderType.SL
+    elif otype_raw in ("SL_M", "SL-M"):
+        otype = OrderType.SL_M
+    else:
+        otype = OrderType.LIMIT
+
+    ord_obj = Order(
+        order_id=f"DRYRUN_{uuid.uuid4().hex[:8]}",
+        symbol=req.symbol,
+        side=OrderSide.SELL if req.side.strip().upper() == "SELL" else OrderSide.BUY,
+        order_type=otype,
+        product=ProductType.MIS if req.product.strip().upper() == "MIS" else ProductType.CNC,
+        quantity=max(1, req.quantity),
+        price=float(req.price or 0.0),
+        trigger_price=float(req.trigger_price or 0.0),
+    )
+    inst = groww_broker.get_instrument(req.symbol, exchange=req.exchange) if groww_broker.is_authenticated else None
+    val = groww_broker.validate_order(
+        ord_obj,
+        exchange=req.exchange,
+        validity=req.validity,
+        instrument=inst,
+    )
+    portfolio = shared_broker.get_portfolio_state()
+    risk_decision = shared_risk_engine.evaluate_order(
+        order=ord_obj,
+        portfolio=portfolio,
+        instrument=inst,
+        context={"is_live_broker": _current_trading_mode() != "PAPER"},
+    )
+    margin_check = (
+        groww_broker.check_order_margin(ord_obj, exchange=req.exchange)
+        if (req.check_broker_margin and groww_broker.is_authenticated and val.valid)
+        else {"status": "SKIPPED_OR_DISCONNECTED", "margin_verified": False}
+    )
+    live_ok, live_lock_reason = groww_broker.is_live_order_authorized()
+    return {
+        "dry_run_only": True,
+        "live_order_submitted": False,
+        "live_execution_authorized": live_ok,
+        "live_lock_reason": live_lock_reason,
+        "broker_validation": val.model_dump(),
+        "risk_decision": risk_decision.model_dump(),
+        "margin_check": margin_check,
+    }
+
+
+@app.post("/api/broker/groww/reconcile", dependencies=[Depends(_verify_api_access)])
+def reconcile_groww_account():
+    """Reconciles paginated Groww orders and live positions against local execution logs without placing orders."""
+    if not groww_broker.is_authenticated:
+        raise HTTPException(status_code=400, detail="Groww account is not connected.")
+    report = groww_broker.reconcile_orders(local_orders=groww_broker._local_orders)
+    history = trader_service.get_order_history()
+    _invalidate_status_cache()
+    return {
+        "status": "RECONCILED",
+        "reconciliation": report,
+        "merged_orders_count": len(history),
     }
 
 

@@ -233,5 +233,6 @@ Contributions from researchers, Python engineers, and Indian market practitioner
 | [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md) & [`DATA_INTEGRITY_REPORT.md`](DATA_INTEGRITY_REPORT.md) | Feature definitions, OHLC/jump auditing & survivorship gaps |
 | [`MODEL_CARD.md`](MODEL_CARD.md) & [`MODEL_EVALUATION_REPORT.md`](MODEL_EVALUATION_REPORT.md) | Baseline parity, calibration diagnostics & failure modes |
 | [`SECURITY.md`](SECURITY.md) & [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) | API auth guards, encrypted vaults, Bandit scan & execution locks |
+| [`docs/GROWW_INTEGRATION_READINESS.md`](docs/GROWW_INTEGRATION_READINESS.md) | Official Groww Trade API architecture, SEBI retail algo compliance & readiness gates |
 | [`TESTING_STRATEGY.md`](TESTING_STRATEGY.md) & [`TEST_RESULTS.md`](TEST_RESULTS.md) | Test architecture, property fuzzing & executed counts |
 | [`AUDIT_REPORT.md`](AUDIT_REPORT.md), [`FIX_LOG.md`](FIX_LOG.md), [`CHANGELOG.md`](CHANGELOG.md) | Historical deep audit findings, bug fixes & release log |

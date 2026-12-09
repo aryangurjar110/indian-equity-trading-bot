@@ -1289,12 +1289,43 @@ class AutonomousTraderService:
             target_price=fee_adjusted_target,
         )
 
-        # 6. Independent Risk Engine Hard Veto
-        instrument = self.mock_source.get_instrument(symbol) if self.use_mock_data else self.data_source.get_instrument(symbol, price=last_price)
+        # 6. Independent Risk Engine Hard Veto + Broker Quote/Instrument Verification
+        instrument = (
+            self.mock_source.get_instrument(symbol)
+            if self.use_mock_data
+            else self.data_source.get_instrument(symbol, price=last_price)
+        )
+        live_quote = None
+        if not self.use_mock_data and self.broker_mode == "GROWW" and hasattr(self.broker, "get_quote"):
+            try:
+                live_quote, _q_meta = await asyncio.to_thread(self.broker.get_quote, symbol)
+                if live_quote is not None and live_quote.last_price > 0:
+                    last_price = live_quote.last_price
+                    order.price = last_price
+                if hasattr(self.broker, "get_instrument"):
+                    gw_inst = await asyncio.to_thread(self.broker.get_instrument, symbol)
+                    if gw_inst is not None:
+                        instrument = gw_inst
+            except Exception as exc:
+                logger.debug("Groww quote/instrument enrichment skipped for %s: %s", symbol, exc)
+
+        if hasattr(self.broker, "validate_order") and not self.use_mock_data:
+            val_res = self.broker.validate_order(order, instrument=instrument)
+            if not val_res.valid:
+                msg = f"Broker payload validation rejected order: {'; '.join(val_res.errors)}"
+                order.status = OrderStatus.REJECTED
+                order.rejection_reason = msg
+                self._record_order_event(order, strategy=strat_label, reason=msg)
+                self._log("RISK", f"🛡️ {msg}", "WARNING")
+                return
+            if val_res.snapped_price > 0:
+                order.price = val_res.snapped_price
+
         risk_decision = self.risk_engine.evaluate_order(
             order=order,
             portfolio=portfolio,
             instrument=instrument,
+            quote=live_quote,
             context={"is_live_broker": self.broker_mode != "PAPER"},
             skip_market_hours=self.use_mock_data,
         )

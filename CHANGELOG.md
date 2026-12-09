@@ -4,6 +4,17 @@ All notable engineering, data, statistical, modeling, backtesting, security, and
 
 ---
 
+## [3.2.0-groww] — Official Groww Trade API Production Readiness (`2026-12-09`)
+
+### New Modular Groww Capabilities (`indian_equity_agent/execution/groww/`)
+- **`resilience.py`**: Added `TokenBucketRateLimiter` (`<= 8 OPS < 10 OPS` SEBI retail ceiling), persistent `OrderIdempotencyLedger` (18-char `order_reference_id`, duplicate-intent blocking), error classifiers (`is_auth_error`, `is_ip_whitelist_error`, `is_transient_error`), and `execute_with_backoff`.
+- **`orders.py`**: Added `GrowwOrderValidator` supporting `MARKET`, `LIMIT`, `SL`, and `SL_M` mapping, `0.05` NSE tick rounding, lot & circuit validation, paginated order normalization, and `reconcile_orders_against_broker()`.
+- **`market_data.py`**: Added `GrowwMarketDataAdapter` (`get_quote`, `get_ltp_batch`, `get_ohlc_batch`, `get_historical_candles`, `get_instrument`) and managed `GrowwFeedSessionManager`.
+- **`compliance.py`**: Added `inspect_jwt_claims` expiry decoding and `GrowwComplianceAuditor` verifying session tokens, segment permissions, static IP whitelist, OPS limits, KillSwitch, and live authorization locks.
+- **`GrowwBroker`, `TraderService` & `app.py`**: Added thread-safe `_ensure_client`, `refresh_session`, crash/timeout recovery via `get_order_status_by_reference`, `modify_order`, paginated `get_orders`, `reconcile_orders`, `check_order_margin`, `enforce_live_authorization=True` broker-layer lock, RiskEngine enrichment with live Groww quote/circuit bands, and `/api/broker/groww/{readiness,refresh,market/{symbol},orders/validate,reconcile}` routes documented in [`docs/GROWW_INTEGRATION_READINESS.md`](docs/GROWW_INTEGRATION_READINESS.md) and tested cleanly in [`tests/test_groww_production_integration.py`](tests/test_groww_production_integration.py).
+
+---
+
 ## [3.1.1-oss] — Open-Source Transformation, Discoverability & Reproducibility (`2026-12-09`)
 
 ### Open-Source Governance, Metadata & Discoverability
