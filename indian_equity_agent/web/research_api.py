@@ -172,6 +172,7 @@ def research_overview() -> Dict[str, Any]:
     }
 
 
+@research_router.get("/observatory")
 @research_router.get("/observability")
 def research_observability() -> Dict[str, Any]:
     """Data Observatory: provider reliability, dataset coverage, missingness, duplicates, freshness."""

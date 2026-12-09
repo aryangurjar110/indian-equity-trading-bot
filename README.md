@@ -37,6 +37,7 @@ Live Deployment Blueprint (Render): **https://indian-equity-trading-bot.onrender
 3. **Chronological & Leakage-Checked Data Pipelines (`src/apexquant/`)**: Separates **`OBSERVED_MARKET_DATA`**, **`STATISTICAL_ASSOCIATION`**, **`MODEL_ESTIMATE`**, **`HISTORICAL_SIMULATION`**, and **`SAMPLE_SYNTHETIC_DATA`**. Includes binary-search point-in-time event alignment (`publication_timestamp <= bar_timestamp`), split/bonus corporate-action adjustments, Parquet/DuckDB analytics, and PostgreSQL with honest `sqlite_fallback`.
 4. **Baselines Beat Hype (`indian_equity_agent/models/`)**: Every complex model (L2 Logistic, Random Forest, Gradient Boosted Trees, HistGBM) is forced through purged walk-forward splits with disjoint Platt calibration and scored directly against `MajorityClassBaseline`—and negative findings are published transparently.
 5. **12 Deterministic Risk Rules (`indian_equity_agent/risk/`)**: Execution safeguards live cleanly outside AI/strategy modules (`EmergencyKillSwitchRule`, `ResearchExecutionGuardRule`, IST market session gates, staleness checks, exposure & drawdown limits).
+6. **Production-Ready Official Groww SDK Integration (`indian_equity_agent/execution/groww/`)**: Wraps `growwapi` with Fernet-encrypted credentials, JWT expiration inspection, sliding-window throttling (`<= 8.0 OPS < 10 OPS` SEBI retail ceiling), deterministic `order_reference_id` idempotency with timeout recovery, `SL`/`SL_M`/NSE `0.05` tick validation, paginated reconciliation, live quote/circuit enrichment into `RiskEngine`, and a `/api/broker/groww/readiness` audit gate keeping live trading locked off until explicitly authorized.
 
 ---
 
@@ -123,13 +124,13 @@ Empirical study charts (`2020–2026` NSE study in [`RESEARCH_STUDY.md`](RESEARC
 | Data & Causal Features    |   | Quantitative & FALSIFY    |   | Simulation & Risk Gate    |
 |---------------------------|   |---------------------------|   |---------------------------|
 | src/apexquant/data/       |   | src/apexquant/falsify/    |   | indian_equity_agent/      |
-|  OHLC/jump auditor,       |   |  HypothesisGenerator,     |   |  execution/ (PaperBroker, |
-|  Parquet/DuckDB + SQLite/ |   |  LeakageAndBiasDetector,  |   |  GrowwBroker, CostCalc)   |
-|  PostgreSQL metadata      |   |  Placebo & Cost Erosion   |   |  risk/ (12 veto rules,    |
-| src/apexquant/market/     |   | indian_equity_agent/      |   |  persistent KillSwitch)   |
-|  corporate actions, PIT   |   |  research/ (HAC, ADF, FDR)|   | src/apexquant/backtesting/|
-| src/apexquant/features/   |   |  regimes/ (HMM, K-Means)  |   |  EventClock, Ledger,      |
-|  causal tech & binary PIT |   |  models/ (Platt, SHA-256) |   |  NumPy Vectorized sweeps  |
+|  OHLC/jump auditor,       |   |  HypothesisGenerator,     |   |  execution/ (Paper, Cost, |
+|  Parquet/DuckDB + SQLite/ |   |  LeakageAndBiasDetector,  |   |  Groww SDK + groww/       |
+|  PostgreSQL metadata      |   |  Placebo & Cost Erosion   |   |  Idempotency/OPS/Comply)  |
+| src/apexquant/market/     |   | indian_equity_agent/      |   |  risk/ (12 veto rules,    |
+|  corporate actions, PIT   |   |  research/ (HAC, ADF, FDR)|   |  persistent KillSwitch)   |
+| src/apexquant/features/   |   |  regimes/ (HMM, K-Means)  |   | src/apexquant/backtesting/|
+|  causal tech & binary PIT |   |  models/ (Platt, SHA-256) |   |  EventClock & NumPy sweeps|
 +---------------------------+   +---------------------------+   +---------------------------+
 ```
 
@@ -197,7 +198,7 @@ Every benchmark number below was directly measured on Windows 11 (`Python 3.12.1
 | :--- | :---: | :--- |
 | **FALSIFY Engine, Leakage Probes & Data Storage** | **Implemented & Tested** | Prefix causality, target correlation, BH FDR, NSE statutory drag, SQLite/Postgres + DuckDB/Parquet |
 | **Econometrics, Causal Regimes & Simulation** | **Implemented & Tested** | Newey-West HAC, ADF, cointegration, forward HMM, `EventClock` + NumPy sweeps |
-| **Trading Desk (`/`), Groww Read-Sync & Risk Engine** | **Implemented & Tested** | Encrypted local vault, 12 veto rules, non-manual regime strategy weighting, Paper default |
+| **Trading Desk (`/`), Groww API Suite & Risk Engine** | **Implemented & Tested** | Encrypted vault, idempotency ledger, `<= 8 OPS` SEBI throttle, `dry_run` order validator, readiness audit (`/api/broker/groww/readiness`), live trading locked off by default |
 | **AI Agent (`/agent`) & AEE Engine (`/aee`)** | **Experimental / Local** | Worker recovery & worktree tests verified locally; LLM completions require `GEMINI_API_KEY` |
 | **GitHub Actions Workflow** | **Template Ready** | Production workflow at [`docs/ci.workflow.template.yml`](docs/ci.workflow.template.yml); requires `workflow` OAuth scope to activate under `.github/workflows/` |
 | **Survivorship-Free NSE Constituents & L1 Order Book** | **Planned** | Free Yahoo feeds omit delisted/merged tickers (e.g., `HDFC.NS`, `MINDTREE.NS`) & bid/ask order-book depth |
@@ -207,7 +208,8 @@ Every benchmark number below was directly measured on Windows 11 (`Python 3.12.1
 ruff check src indian_equity_agent tests benchmarks scripts examples
 mypy --check-untyped-defs src indian_equity_agent
 bandit -c pyproject.toml -ll -r src indian_equity_agent
-pytest tests/test_apexquant_falsify.py tests/test_audit_regression_fixes.py -v
+pytest tests/test_apexquant_falsify.py tests/test_groww_production_integration.py tests/test_audit_regression_fixes.py -v
+# Full suite (163 passed; 4 legacy Windows ProactorEventLoop socketpair tests excluded on Windows)
 pytest tests indian_equity_agent/tests -k "not start_stop and not fast_position and not market_timing_gate and not web_api_endpoints" -q
 ```
 

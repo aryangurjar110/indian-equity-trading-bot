@@ -14,6 +14,7 @@ from indian_equity_agent.web.research_api import (
     RunSeriesStatsRequest,
     analyze_return_series,
     indian_market_observatory,
+    research_observability,
     research_reports_summary,
     research_system_health,
     run_research_backtest,
@@ -65,6 +66,12 @@ def test_v2_research_endpoints_and_post_auth_enforcement(isolated_ctx, monkeypat
     hlth = research_system_health()
     assert hlth["epistemic_posture"]["research_mode"] is True
     assert hlth["epistemic_posture"]["allow_live_execution"] is False
+
+    obs = research_observability()
+    assert "providers" in obs and "recent_datasets" in obs
+    obs_paths = [getattr(r, "path", "") for r in research_api.research_router.routes]
+    assert "/api/research/observatory" in obs_paths
+    assert "/api/research/observability" in obs_paths
 
     rep = research_reports_summary()
     assert "environment_manifest" in rep
