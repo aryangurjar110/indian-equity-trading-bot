@@ -1,3 +1,9 @@
+//! `apexquant_rs`: Compiled Rust + PyO3 numerical acceleration extension for ApexQuant.
+//!
+//! Exposes GIL-released (`py.allow_threads`) backtesting simulation loops, causal OHLCV
+//! technical/volatility feature extraction, structural data quality audits, and NSE
+//! statutory cost + portfolio risk metrics to Python callers.
+
 mod backtest;
 mod features;
 mod io;

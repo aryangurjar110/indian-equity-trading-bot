@@ -1,6 +1,4 @@
-# Ensure GitHub Linguist cleanly indexes PyO3 Rust sources as Rust rather than ambiguous .rs extensions
-*.rs linguist-language=Rust
-*.rs linguist-detectable=true
-*.rs linguist-vendored=false
-*.rs linguist-generated=false
-rust/apexquant_rs/Cargo.lock linguist-generated=true
+# Cross-platform LF normalization and explicit GitHub Linguist rules for Rust PyO3 sources
+*.rs text eol=lf linguist-language=Rust linguist-detectable=true linguist-vendored=false linguist-generated=false
+Cargo.toml text eol=lf
+Cargo.lock text eol=lf linguist-generated=true
