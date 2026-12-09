@@ -22,7 +22,7 @@ from ...core.schemas import (
 
 logger = logging.getLogger("apexquant.data.storage.metadata")
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _DDL_SQLITE = [
     """
@@ -104,6 +104,20 @@ _DDL_SQLITE = [
         model_version TEXT NOT NULL,
         model_family TEXT NOT NULL,
         is_baseline INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        payload_json TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS falsify_reports (
+        batch_id TEXT PRIMARY KEY,
+        data_source_type TEXT NOT NULL,
+        date_range TEXT NOT NULL,
+        seed INTEGER NOT NULL,
+        total_generated INTEGER NOT NULL,
+        falsified_count INTEGER NOT NULL,
+        inconclusive_count INTEGER NOT NULL,
+        survived_provisional_count INTEGER NOT NULL,
         created_at TEXT NOT NULL,
         payload_json TEXT NOT NULL
     )
@@ -447,3 +461,46 @@ class MetadataStore:
             (limit,),
         )
         return [ModelArtifactMetadata.model_validate_json(r["payload_json"]) for r in rows]
+
+    def save_falsify_report(self, batch: Any) -> None:
+        self._exec_write(
+            """
+            INSERT OR REPLACE INTO falsify_reports
+            (batch_id, data_source_type, date_range, seed, total_generated, falsified_count, inconclusive_count, survived_provisional_count, created_at, payload_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            """
+            INSERT INTO falsify_reports
+            (batch_id, data_source_type, date_range, seed, total_generated, falsified_count, inconclusive_count, survived_provisional_count, created_at, payload_json)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (batch_id) DO UPDATE SET payload_json=EXCLUDED.payload_json
+            """,
+            (
+                batch.batch_id,
+                batch.data_source_type.value,
+                batch.date_range,
+                int(batch.seed),
+                int(batch.total_generated),
+                int(batch.falsified_count),
+                int(batch.inconclusive_count),
+                int(batch.survived_provisional_count),
+                batch.created_at_utc.isoformat(),
+                batch.model_dump_json(),
+            ),
+        )
+
+    def list_falsify_reports(self, limit: int = 25) -> List[Dict[str, Any]]:
+        rows = self._exec_fetchall(
+            "SELECT batch_id, data_source_type, date_range, seed, total_generated, falsified_count, inconclusive_count, survived_provisional_count, created_at FROM falsify_reports ORDER BY created_at DESC LIMIT ?",
+            (limit,),
+        )
+        return rows
+
+    def get_falsify_report(self, batch_id: str) -> Optional[Dict[str, Any]]:
+        rows = self._exec_fetchall(
+            "SELECT payload_json FROM falsify_reports WHERE batch_id = ? LIMIT 1",
+            (batch_id,),
+        )
+        if not rows:
+            return None
+        return json.loads(rows[0]["payload_json"])

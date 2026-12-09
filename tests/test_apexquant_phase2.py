@@ -9,6 +9,7 @@ import pytest
 
 from apexquant.core.schemas import CorporateActionRecord
 from apexquant.data import AnalyticalDatasetStore, MetadataStore, audit_ohlcv_dataframe
+from apexquant.data.storage.metadata_store import SCHEMA_VERSION
 from apexquant.market import PointInTimeUniverse, adjust_ohlcv_for_actions, resolve_sector
 from indian_equity_agent.market_data.calendar import IST
 
@@ -118,4 +119,5 @@ def test_metadata_store_honest_postgres_fallback(tmp_path):
     assert store.backend == "sqlite_fallback"
     assert store.backend_fallback_reason is not None
     store.register_company("RELIANCE.NS", "Reliance Industries", sector="Energy")
-    assert store.get_schema_version() == 2
+    assert store.get_schema_version() == SCHEMA_VERSION
+    assert store.get_schema_version() >= 3

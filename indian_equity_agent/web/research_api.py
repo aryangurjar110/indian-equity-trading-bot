@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException
@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from apexquant.api.security import verify_api_access
 from apexquant.backtesting import VectorizedPortfolioEngine
 from apexquant.core.versioning import get_environment_manifest
+from apexquant.falsify import ApexQuantFalsifyEngine, ConditionClause, GeneratedHypothesis
 from apexquant.intelligence import analyze_sentiment_disagreement, assess_event_novelty_and_analogs
 from apexquant.market import NSE_BENCHMARK_INDICES, NSE_SECTOR_MAP, PointInTimeUniverse
 from apexquant.observability import collect_system_health
@@ -73,6 +74,12 @@ class ResearchContext:
         self.regime_engine = MarketRegimeEngine(random_seed=settings.research.default_random_seed)
         self.model_registry = QuantModelRegistry(metadata_store=self.metadata_store)
         self.experiment_tracker = ExperimentTracker(metadata_store=self.metadata_store)
+        self.falsify_engine = ApexQuantFalsifyEngine(
+            data_pipeline=self.data_pipeline,
+            stats_engine=self.stats_engine,
+            experiment_tracker=self.experiment_tracker,
+            metadata_store=self.metadata_store,
+        )
         self.audit_logger = AuditLogger()
 
 
@@ -398,6 +405,21 @@ class RunSeriesStatsRequest(BaseModel):
     use_mock: bool = True
 
 
+class RunFalsifyRequest(BaseModel):
+    symbols: List[str] = Field(default_factory=lambda: ["RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "INFY.NS", "ICICIBANK.NS"])
+    days: int = Field(default=365, ge=120, le=1800)
+    horizon_bars: int = Field(default=5, ge=1, le=30)
+    n_folds: int = Field(default=4, ge=2, le=6)
+    n_permutations: int = Field(default=50, ge=20, le=200)
+    max_hypotheses: int = Field(default=6, ge=1, le=10)
+    use_mock: bool = False
+    seed: int = 42
+    custom_title: Optional[str] = None
+    custom_feature: Optional[str] = None
+    custom_operator: str = ">"
+    custom_threshold: float = 0.0
+
+
 @research_router.get("/market-observatory")
 def indian_market_observatory() -> Dict[str, Any]:
     """Indian Market Observatory: NSE session status, benchmark indices, sectors, and survivorship audit."""
@@ -482,3 +504,81 @@ def list_audit_records(limit: int = 50) -> Dict[str, Any]:
         "trade_decisions": decisions,
         "dataset_lineage": ctx.metadata_store.list_dataset_versions(limit=25),
     }
+
+
+@research_router.post("/falsify/run", dependencies=[Depends(verify_api_access)])
+def run_falsify_suite(req: RunFalsifyRequest) -> Dict[str, Any]:
+    """Runs APEXQUANT FALSIFY autonomous hypothesis generation, leakage detection, walk-forward, and cost stress."""
+    ctx = get_research_context()
+    custom_hyps: Optional[List[GeneratedHypothesis]] = None
+    if req.custom_title and req.custom_feature:
+        from apexquant.core.schemas import HypothesisSpec
+
+        op_val = req.custom_operator if req.custom_operator in (
+            ">", ">=", "<", "<=", "gt_expanding_median", "gt_expanding_p75", "lt_expanding_p25"
+        ) else ">"
+        custom_features = list(dict.fromkeys([req.custom_feature, "ret_5", "realized_vol_20"]))
+        custom_hyps = [
+            GeneratedHypothesis(
+                hypothesis_id="HYP_CUSTOM_USER",
+                title=req.custom_title,
+                category="custom",
+                spec=HypothesisSpec(
+                    research_question=f"Custom hypothesis: {req.custom_title} ({req.custom_feature} {op_val} {req.custom_threshold})",
+                    null_hypothesis="Custom feature signal fails baseline parity, permutation placebo, or NSE cost checks.",
+                    alternative_hypothesis="Custom hypothesis survives causality, FDR, walk-forward, and statutory friction.",
+                    dataset_definition=", ".join(req.symbols),
+                    measurement_period=f"{req.days}d",
+                    feature_definitions=custom_features,
+                    statistical_method="APEXQUANT FALSIFY Suite",
+                ),
+                feature_names=custom_features,
+                signal_conditions=[
+                    ConditionClause(
+                        feature=req.custom_feature,
+                        operator=op_val,  # type: ignore[arg-type]
+                        threshold=req.custom_threshold,
+                        description=req.custom_title,
+                    )
+                ],
+                horizon_bars=req.horizon_bars,
+            )
+        ]
+
+    batch = ctx.falsify_engine.run_autonomous_batch(
+        symbols=req.symbols,
+        days=req.days,
+        horizon_bars=req.horizon_bars,
+        use_mock=req.use_mock,
+        seed=req.seed,
+        n_folds=req.n_folds,
+        n_permutations=req.n_permutations,
+        custom_hypotheses=custom_hyps,
+        max_hypotheses=req.max_hypotheses,
+        persist=True,
+    )
+    return batch.model_dump(mode="json")
+
+
+@research_router.post("/falsify/leakage-probe", dependencies=[Depends(verify_api_access)])
+def run_falsify_leakage_probe(seed: int = 42) -> Dict[str, Any]:
+    """Executes deliberate canary look-ahead & target-correlation leakage detection probes."""
+    ctx = get_research_context()
+    return ctx.falsify_engine.probe_synthetic_leakage_detection(seed=seed)
+
+
+@research_router.get("/falsify/reports")
+def list_falsify_reports(limit: int = 20) -> Dict[str, Any]:
+    """Lists persisted APEXQUANT FALSIFY dossiers from MetadataStore."""
+    ctx = get_research_context()
+    return {"reports": ctx.metadata_store.list_falsify_reports(limit=limit)}
+
+
+@research_router.get("/falsify/reports/{batch_id}")
+def get_falsify_report_detail(batch_id: str) -> Dict[str, Any]:
+    """Retrieves full structured JSON + Markdown dossier for a persisted FALSIFY run."""
+    ctx = get_research_context()
+    rep = ctx.metadata_store.get_falsify_report(batch_id)
+    if not rep:
+        raise HTTPException(status_code=404, detail=f"FALSIFY report '{batch_id}' not found.")
+    return rep

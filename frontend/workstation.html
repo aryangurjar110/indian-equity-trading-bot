@@ -139,6 +139,37 @@
           <button onclick="runHypothesisExperiment()" class="px-4 py-2 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">Run Chronological Hypothesis Evaluation</button>
           <div id="hyp-output" class="text-xs space-y-3"></div>
         </div>
+        <div class="panel p-4 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold text-amber-300">APEXQUANT FALSIFY — Autonomous Hypothesis Falsification</h2>
+              <p class="text-xs text-[#8b9bb4]">Generates quantitative hypotheses and actively tries to disprove them via prefix causality, block-permutation placebo null tests, purged walk-forward OOS vs baselines, BH-FDR correction, and NSE statutory transaction cost erosion.</p>
+            </div>
+            <span class="px-2 py-1 rounded bg-[#0b0e14] border border-[#252f42] mono text-[11px] text-[#8b9bb4]">Disproof First</span>
+          </div>
+          <div class="grid grid-cols-2 md:grid-cols-6 gap-3">
+            <div class="col-span-2"><label class="text-xs text-[#8b9bb4]">Universe Symbols (comma-separated)</label><input id="falsify-symbols" value="RELIANCE.NS,TCS.NS,HDFCBANK.NS,INFY.NS" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 mono text-xs"></div>
+            <div><label class="text-xs text-[#8b9bb4]">History Days</label><input id="falsify-days" type="number" value="730" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 mono text-xs"></div>
+            <div><label class="text-xs text-[#8b9bb4]">Horizon (bars)</label><input id="falsify-horizon" type="number" value="5" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 mono text-xs"></div>
+            <div><label class="text-xs text-[#8b9bb4]">WF Folds / Perms</label><div class="flex gap-1 mt-1"><input id="falsify-folds" type="number" value="4" class="w-1/2 bg-[#0b0e14] border border-[#252f42] rounded px-2 py-1.5 mono text-xs"><input id="falsify-perms" type="number" value="50" class="w-1/2 bg-[#0b0e14] border border-[#252f42] rounded px-2 py-1.5 mono text-xs"></div></div>
+            <div><label class="text-xs text-[#8b9bb4]">Feed Source</label><select id="falsify-mock" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 text-xs"><option value="false">Yahoo Finance (NSE Real)</option><option value="true">Sample Synthetic (Pipeline Test Only)</option></select></div>
+          </div>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1">
+            <div class="col-span-2"><label class="text-xs text-[#8b9bb4]">Optional Custom Hypothesis Title</label><input id="falsify-custom-title" placeholder="Leave blank for 6 autonomous hypotheses" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 text-xs"></div>
+            <div><label class="text-xs text-[#8b9bb4]">Condition Feature</label><input id="falsify-custom-feature" placeholder="e.g. rsi_14" class="w-full bg-[#0b0e14] border border-[#252f42] rounded px-3 py-1.5 mt-1 mono text-xs"></div>
+            <div><label class="text-xs text-[#8b9bb4]">Op &amp; Threshold</label><div class="flex gap-1 mt-1"><select id="falsify-custom-op" class="w-1/3 bg-[#0b0e14] border border-[#252f42] rounded px-2 py-1.5 mono text-xs"><option value=">">&gt;</option><option value="<">&lt;</option><option value=">=">&gt;=</option><option value="<=">&lt;=</option></select><input id="falsify-custom-threshold" type="number" step="0.01" value="0" class="w-2/3 bg-[#0b0e14] border border-[#252f42] rounded px-2 py-1.5 mono text-xs"></div></div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="runFalsifyBatch()" class="px-4 py-2 rounded bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold">Run Autonomous FALSIFY Suite</button>
+            <button onclick="runFalsifyLeakageProbe()" class="px-4 py-2 rounded bg-[#1d2638] hover:bg-[#253048] border border-[#34425c] text-slate-200 text-xs font-semibold">Run Leakage Canary Probe</button>
+          </div>
+          <div id="falsify-probe-output" class="text-xs"></div>
+          <div id="falsify-output" class="text-xs space-y-3"></div>
+          <div class="pt-2 border-t border-[#252f42]">
+            <div class="text-xs font-semibold text-[#8b9bb4] mb-2">Persisted FALSIFY Batch Dossiers</div>
+            <div id="falsify-history" class="text-xs overflow-auto"></div>
+          </div>
+        </div>
       </section>
 
       <section id="tab-statistics" class="hidden space-y-5">
@@ -226,6 +257,7 @@
       if (name === 'overview') loadOverview();
       if (name === 'market') loadMarket();
       if (name === 'intelligence') loadEvents();
+      if (name === 'research') loadFalsifyHistory();
       if (name === 'models') loadModels();
       if (name === 'experiments') loadExperiments();
       if (name === 'observatory') loadObservatory();
@@ -319,6 +351,88 @@
       const m = d.model_metadata.metrics || {};
       const t = d.conditional_return_test.welch_t_test || {};
       out.innerHTML = `<div class="p-3 bg-[#0b0e14] border border-[#252f42] rounded space-y-2"><div class="mono text-sky-400">${esc(d.data_source_type)} | ${esc(d.experiment.experiment_id)}</div><div>${esc(d.experiment.results_summary)}</div><div class="mono">ROC-AUC: ${Number(m.roc_auc||0.5).toFixed(4)} | Baseline: ${Number(m.baseline_roc_auc||0.5).toFixed(4)} | Welch p: ${t.p_value}</div></div>`;
+    }
+    function renderFalsifyBatch(d) {
+      const verdictBadge = v => {
+        if (v === 'SURVIVED_PROVISIONAL') return 'bg-emerald-950 text-emerald-300 border-emerald-700';
+        if (v === 'FALSIFIED' || v === 'REJECTED_INVALID_DATA') return 'bg-red-950 text-red-300 border-red-700';
+        return 'bg-amber-950 text-amber-300 border-amber-700';
+      };
+      const rows = (d.reports || []).map(rep => {
+        const bc = rep.baseline_comparison || {};
+        const pt = rep.placebo_test || {};
+        const cs = rep.cost_sensitivity || {};
+        const stat = rep.statistical_summary || {};
+        const reasons = (rep.falsification_reasons || []).join(' | ') || 'No immediate refutation triggered';
+        const biases = (rep.bias_findings || []).map(b => `${b.severity}:${b.code}`).join(', ') || 'NONE';
+        return `<tr>
+          <td class="mono">${esc((rep.hypothesis || {}).title || rep.report_id)}</td>
+          <td><span class="px-1.5 py-0.5 rounded border mono text-[10px] ${verdictBadge(rep.verdict)}">${esc(rep.verdict)}</span></td>
+          <td class="mono">${Number(bc.candidate_roc_auc || 0).toFixed(4)} / ${Number(bc.baseline_roc_auc || 0.5).toFixed(4)}</td>
+          <td class="mono">${pt.empirical_auc_p_value !== undefined ? Number(pt.empirical_auc_p_value).toFixed(4) : 'n/a'} (BH q=${stat.bh_fdr_adjusted_p !== undefined ? Number(stat.bh_fdr_adjusted_p).toFixed(4) : 'n/a'})</td>
+          <td class="mono">${cs.passed_baseline_friction ? '1x PASS' : '1x FAIL'} / ${cs.passed_stress_friction ? '2x PASS' : '2x FAIL'}</td>
+          <td class="mono text-[11px]">${esc(biases)}</td>
+          <td class="text-[11px]">${esc(reasons)}</td>
+        </tr>`;
+      }).join('');
+      return `<div class="p-3 bg-[#0b0e14] border border-[#252f42] rounded space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="mono text-amber-300">${esc(d.batch_id)} | ${esc(d.data_source_type)} | ${esc(d.date_range)}</div>
+          <div class="mono text-[11px]">Falsified: ${d.falsified_count} | Inconclusive: ${d.inconclusive_count} | Provisional Survival: ${d.survived_provisional_count} | Invalid Data: ${d.rejected_invalid_data_count}</div>
+        </div>
+        <div class="text-slate-200">${esc(d.honest_executive_summary)}</div>
+        <div class="text-[11px] text-[#8b9bb4]">${esc(d.epistemic_notice)}</div>
+        <div class="overflow-auto"><table><thead><tr><th>Hypothesis</th><th>Verdict</th><th>WF AUC / Base</th><th>Placebo p / BH q</th><th>NSE Costs</th><th>Bias Flags</th><th>Primary Evidence</th></tr></thead><tbody>${rows}</tbody></table></div>
+      </div>`;
+    }
+    async function runFalsifyBatch() {
+      const out = document.getElementById('falsify-output');
+      out.innerHTML = '<div class="text-[#8b9bb4]">Running autonomous hypothesis generation, leakage audit, purged walk-forward splits, permutation null tests, and NSE cost stress...</div>';
+      const syms = document.getElementById('falsify-symbols').value.split(',').map(s => s.trim()).filter(Boolean);
+      const customTitle = (document.getElementById('falsify-custom-title').value || '').trim();
+      const customFeat = (document.getElementById('falsify-custom-feature').value || '').trim();
+      const body = {
+        symbols: syms.length ? syms : ['RELIANCE.NS', 'TCS.NS'],
+        days: Number(document.getElementById('falsify-days').value || 730),
+        horizon_bars: Number(document.getElementById('falsify-horizon').value || 5),
+        n_folds: Number(document.getElementById('falsify-folds').value || 4),
+        n_permutations: Number(document.getElementById('falsify-perms').value || 50),
+        use_mock: document.getElementById('falsify-mock').value === 'true',
+      };
+      if (customTitle && customFeat) {
+        body.custom_title = customTitle;
+        body.custom_feature = customFeat;
+        body.custom_operator = document.getElementById('falsify-custom-op').value;
+        body.custom_threshold = Number(document.getElementById('falsify-custom-threshold').value || 0);
+      }
+      const r = await fetch('/api/research/falsify/run', {method:'POST', headers: authHeaders(), body: JSON.stringify(body)});
+      const d = await r.json();
+      if (!r.ok) { out.innerHTML = `<div class="text-red-400">${esc(d.detail || 'Error running FALSIFY batch')}</div>`; return; }
+      out.innerHTML = renderFalsifyBatch(d);
+      loadFalsifyHistory();
+    }
+    async function runFalsifyLeakageProbe() {
+      const out = document.getElementById('falsify-probe-output');
+      out.innerHTML = '<div class="text-[#8b9bb4]">Injecting synthetic leakage probes into isolated canary...</div>';
+      const r = await fetch('/api/research/falsify/leakage-probe', {method:'POST', headers: authHeaders()});
+      const d = await r.json();
+      if (!r.ok) { out.innerHTML = `<div class="text-red-400">${esc(d.detail || 'Probe error')}</div>`; return; }
+      out.innerHTML = `<div class="p-2.5 bg-[#0b0e14] border border-[#252f42] rounded mono text-[11px]">Canary Passed: <b class="${d.canary_passed ? 'text-emerald-400' : 'text-red-400'}">${d.canary_passed}</b> | Production Pipeline Clean: <b>${d.production_pipeline_clean}</b> | ${esc(JSON.stringify(d.leaky_target_corr_probe || {}))}</div>`;
+    }
+    async function loadFalsifyHistory() {
+      try {
+        const r = await fetch('/api/research/falsify/reports?limit=10');
+        const d = await r.json();
+        const reps = d.reports || [];
+        document.getElementById('falsify-history').innerHTML = reps.length ? `<table><thead><tr><th>Batch ID</th><th>Source</th><th>Falsified</th><th>Inconclusive</th><th>Survived (Prov.)</th><th>Inspect</th></tr></thead><tbody>${
+          reps.map(rep => `<tr><td class="mono">${esc(rep.batch_id)}</td><td class="mono">${esc(rep.data_source_type)}</td><td class="mono">${rep.falsified_count}</td><td class="mono">${rep.inconclusive_count}</td><td class="mono">${rep.survived_provisional_count}</td><td><button onclick="viewFalsifyDetail('${esc(rep.batch_id)}')" class="px-2 py-0.5 rounded bg-[#1d2638] border border-[#34425c] text-sky-300 text-[11px]">Load</button></td></tr>`).join('')
+        }</tbody></table>` : '<div class="text-[#8b9bb4]">No FALSIFY dossiers persisted yet.</div>';
+      } catch (_) {}
+    }
+    async function viewFalsifyDetail(batchId) {
+      const r = await fetch('/api/research/falsify/reports/' + encodeURIComponent(batchId));
+      const d = await r.json();
+      if (r.ok) document.getElementById('falsify-output').innerHTML = renderFalsifyBatch(d);
     }
     async function runSeriesStats() {
       const out = document.getElementById('st-output');

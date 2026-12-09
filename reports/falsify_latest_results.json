@@ -1,0 +1,2341 @@
+{
+  "batch_id": "FLSBATCH_20261209_112521_e9d29b",
+  "data_source_type": "OBSERVED_MARKET_DATA",
+  "universe_symbols": [
+    "RELIANCE.NS",
+    "TCS.NS",
+    "HDFCBANK.NS",
+    "INFY.NS",
+    "ICICIBANK.NS"
+  ],
+  "date_range": "2021-12-10..2026-12-09",
+  "seed": 42,
+  "total_generated": 6,
+  "falsified_count": 5,
+  "inconclusive_count": 1,
+  "survived_provisional_count": 0,
+  "rejected_invalid_data_count": 0,
+  "critical_bias_count": 0,
+  "multiple_testing_summary": {
+    "hypotheses_tested": 6,
+    "method": "benjamini_hochberg",
+    "alpha": 0.05,
+    "adjusted_p_values": [
+      0.287282,
+      0.012303,
+      0.28501,
+      0.287282,
+      0.28501,
+      0.000654
+    ],
+    "fdr_rejected_count": 2
+  },
+  "reports": [
+    {
+      "report_id": "FLS_20261209_112526_1be356",
+      "hypothesis": {
+        "hypothesis_id": "HYP_FALSIFY_01_MOMENTUM_20D",
+        "title": "20-Day Cross-Time Momentum Continuation",
+        "category": "momentum",
+        "spec": {
+          "research_question": "Does positive 20-day price momentum predict 5-bar positive returns in [RELIANCE.NS, TCS.NS, HDFCBANK.NS, INFY.NS, ICICIBANK.NS] beyond MajorityClassBaseline and net of NSE costs?",
+          "null_hypothesis": "20-day momentum carries zero out-of-sample predictive lift or fails net of statutory NSE charges.",
+          "alternative_hypothesis": "Top-half causal trailing ret_20 outperforms baseline Log Loss and achieves positive net expectancy after costs.",
+          "dataset_definition": "RELIANCE.NS, TCS.NS, HDFCBANK.NS, INFY.NS, ICICIBANK.NS",
+          "measurement_period": "2021-12-10..2026-12-09",
+          "feature_definitions": [
+            "ret_20",
+            "ret_5",
+            "drawdown_20",
+            "realized_vol_20"
+          ],
+          "statistical_method": "Newey-West HAC OLS + Welch t + Circular-Block Bootstrap + BH FDR + Purged Walk-Forward",
+          "alpha": 0.05
+        },
+        "feature_names": [
+          "ret_20",
+          "ret_5",
+          "drawdown_20",
+          "realized_vol_20"
+        ],
+        "signal_conditions": [
+          {
+            "feature": "ret_20",
+            "operator": "gt_expanding_median",
+            "threshold": 0.0,
+            "description": "Trailing 20-day return exceeds strictly causal expanding historical median."
+          },
+          {
+            "feature": "ret_5",
+            "operator": ">",
+            "threshold": 0.0,
+            "description": "Short-term 5-day drift remains positive."
+          }
+        ],
+        "horizon_bars": 5,
+        "direction": "LONG",
+        "model_family": "logistic_regression",
+        "holding_threshold_prob": 0.5,
+        "requires_benchmark": false,
+        "is_custom": false
+      },
+      "data_source_type": "OBSERVED_MARKET_DATA",
+      "dataset_version": "FALSIFY_5SYM_2021-12-10_2026-12-09",
+      "dataset_checksum_sha256": "68a1e2dc9491|ce734bea28a3|031ffbc9c9fa|964ceb892671|d025295e0444",
+      "universe_symbols": [
+        "HDFCBANK.NS",
+        "ICICIBANK.NS",
+        "INFY.NS",
+        "RELIANCE.NS",
+        "TCS.NS"
+      ],
+      "date_range": "2021-12-10..2026-12-09",
+      "total_aligned_rows": 6049,
+      "verdict": "FALSIFIED",
+      "falsification_reasons": [
+        "Failed out-of-sample baseline Log Loss (0.7115 vs baseline 0.6972; beat baseline in 1/5 folds).",
+        "Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.3210 >= 0.05).",
+        "Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage."
+      ],
+      "supporting_signals": [],
+      "bias_findings": [
+        {
+          "check_name": "prefix_truncation_causality",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Prefix-truncation invariance passed across 4 column(s).",
+          "evidence": {
+            "violations": [],
+            "cutoffs_checked": [
+              0.45,
+              0.72
+            ],
+            "all_violations_count": 0
+          }
+        },
+        {
+          "check_name": "future_target_leakage_probe",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "No implausible feature-to-future correlation detected (max |r| = 0.0280 < 0.65).",
+          "evidence": {
+            "max_abs_corr": 0.028,
+            "suspects": {}
+          }
+        },
+        {
+          "check_name": "feature_distribution_shift_psi",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Feature distributions stable across split halves (max PSI = 0.0720 <= 0.25).",
+          "evidence": {
+            "max_psi": 0.072,
+            "shifted_features": {}
+          }
+        },
+        {
+          "check_name": "survivorship_universe_bias",
+          "severity": "MEDIUM",
+          "detected": true,
+          "detail": "Tested universe (5 active ticker(s)) omits delisted/merged NSE constituents (['HDFC.NS', 'MINDTREE.NS']) in 2021-12-10..2026-12-09; multi-year equity tests retain surviving-constituent selection bias.",
+          "evidence": {
+            "universe_count": 5,
+            "delisted_or_merged_in_window": [
+              "HDFC.NS",
+              "MINDTREE.NS"
+            ],
+            "late_listings_in_window": []
+          }
+        },
+        {
+          "check_name": "ohlcv_quality_and_corporate_jumps",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Audited OHLCV artifacts: invalid_bars=0, duplicates=0, unexplained_>20pct_jumps=0.",
+          "evidence": {
+            "invalid_ohlc_count": 0,
+            "duplicate_timestamp_count": 0,
+            "outlier_jump_count": 0
+          }
+        },
+        {
+          "check_name": "in_sample_overfitting_collapse",
+          "severity": "HIGH",
+          "detected": true,
+          "detail": "Overfitting gap detected: train ROC-AUC=0.5179 collapses to OOS=0.4271 (gap=+0.0908).",
+          "evidence": {
+            "train_roc_auc": 0.5179,
+            "oos_roc_auc": 0.4271,
+            "gap": 0.0908
+          }
+        },
+        {
+          "check_name": "effective_sample_power",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Sample power adequate: 138 signals across ~350 effective non-overlapping 5-bar windows.",
+          "evidence": {
+            "n_oos_rows": 1750,
+            "effective_independent_windows": 350,
+            "signal_trades": 138
+          }
+        }
+      ],
+      "critical_leakage_detected": false,
+      "statistical_summary": {
+        "raw_p_value": 0.287282,
+        "conditional_welch_p": 1.0,
+        "hedges_g": 0.0,
+        "bootstrap_95_ci": [
+          -0.002115,
+          0.001823
+        ],
+        "hac_ols_r2": 0.0,
+        "signal_trigger_count": 1989,
+        "oos_folds_beating_net": 2,
+        "bh_fdr_adjusted_p": 0.287282,
+        "bh_fdr_significant": false
+      },
+      "baseline_comparison": {
+        "candidate_roc_auc": 0.4271,
+        "baseline_roc_auc": 0.5,
+        "candidate_log_loss": 0.7115,
+        "baseline_log_loss": 0.6972,
+        "candidate_brier": 0.2591,
+        "baseline_brier": 0.252,
+        "oos_eval_rows": 1750
+      },
+      "walk_forward_folds": [
+        {
+          "fold_index": 1,
+          "train_start": "2022-01-07",
+          "train_end": "2024-01-25",
+          "test_start": "2024-05-15",
+          "test_end": "2024-08-26",
+          "purge_gap_bars": 6,
+          "n_train": 2534,
+          "n_test": 350,
+          "candidate_roc_auc": 0.5232,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6914,
+          "baseline_log_loss": 0.6786,
+          "candidate_brier": 0.2491,
+          "baseline_brier": 0.2427,
+          "signal_trades": 46,
+          "mean_gross_return_pct": 0.4286,
+          "mean_net_return_after_cost_pct": 0.0091,
+          "buy_hold_return_pct": 15.37,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": true
+        },
+        {
+          "fold_index": 2,
+          "train_start": "2022-01-07",
+          "train_end": "2024-08-23",
+          "test_start": "2024-12-06",
+          "test_end": "2025-03-17",
+          "purge_gap_bars": 6,
+          "n_train": 3234,
+          "n_test": 350,
+          "candidate_roc_auc": 0.4431,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6978,
+          "baseline_log_loss": 0.7097,
+          "candidate_brier": 0.2523,
+          "baseline_brier": 0.2582,
+          "signal_trades": 22,
+          "mean_gross_return_pct": -1.0337,
+          "mean_net_return_after_cost_pct": -1.4496,
+          "buy_hold_return_pct": -11.3,
+          "beat_baseline_log_loss": true,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 3,
+          "train_start": "2022-01-07",
+          "train_end": "2025-03-13",
+          "test_start": "2025-07-01",
+          "test_end": "2025-10-09",
+          "purge_gap_bars": 6,
+          "n_train": 3934,
+          "n_test": 350,
+          "candidate_roc_auc": 0.4681,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.7333,
+          "baseline_log_loss": 0.7017,
+          "candidate_brier": 0.2699,
+          "baseline_brier": 0.2543,
+          "signal_trades": 26,
+          "mean_gross_return_pct": -0.7662,
+          "mean_net_return_after_cost_pct": -1.1832,
+          "buy_hold_return_pct": -6.69,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 4,
+          "train_start": "2022-01-07",
+          "train_end": "2025-10-08",
+          "test_start": "2026-01-21",
+          "test_end": "2026-05-07",
+          "purge_gap_bars": 6,
+          "n_train": 4634,
+          "n_test": 350,
+          "candidate_roc_auc": 0.4501,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.7367,
+          "baseline_log_loss": 0.7048,
+          "candidate_brier": 0.2716,
+          "baseline_brier": 0.2558,
+          "signal_trades": 18,
+          "mean_gross_return_pct": -2.5521,
+          "mean_net_return_after_cost_pct": -2.965,
+          "buy_hold_return_pct": -13.85,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 5,
+          "train_start": "2022-01-07",
+          "train_end": "2026-05-06",
+          "test_start": "2026-08-18",
+          "test_end": "2026-11-30",
+          "purge_gap_bars": 6,
+          "n_train": 5334,
+          "n_test": 350,
+          "candidate_roc_auc": 0.4764,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6982,
+          "baseline_log_loss": 0.6925,
+          "candidate_brier": 0.2525,
+          "baseline_brier": 0.2497,
+          "signal_trades": 30,
+          "mean_gross_return_pct": 1.1884,
+          "mean_net_return_after_cost_pct": 0.7676,
+          "buy_hold_return_pct": 13.04,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": true
+        }
+      ],
+      "cost_sensitivity": {
+        "passed_baseline_friction": false,
+        "passed_stress_friction": false,
+        "break_even_cost_erosion_pct": 0.4181,
+        "tiers": [
+          {
+            "label": "0x Gross (Frictionless)",
+            "slippage_bps_one_way": 0.0,
+            "cost_multiplier": 0.0,
+            "n_trades": 138,
+            "gross_mean_trade_return_pct": -0.1768,
+            "estimated_roundtrip_cost_pct": 0.0,
+            "net_mean_trade_return_pct": -0.1768,
+            "net_cumulative_return_pct": -28.57,
+            "benchmark_buy_hold_pct": 3.91,
+            "net_sharpe_approx": -0.34,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "1.0x Statutory NSE + 5 bps Slippage",
+            "slippage_bps_one_way": 5.0,
+            "cost_multiplier": 1.0,
+            "n_trades": 138,
+            "gross_mean_trade_return_pct": -0.1768,
+            "estimated_roundtrip_cost_pct": 0.4181,
+            "net_mean_trade_return_pct": -0.5949,
+            "net_cumulative_return_pct": -59.99,
+            "benchmark_buy_hold_pct": 3.91,
+            "net_sharpe_approx": -1.15,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "1.5x Statutory NSE + 10 bps Slippage",
+            "slippage_bps_one_way": 10.0,
+            "cost_multiplier": 1.5,
+            "n_trades": 138,
+            "gross_mean_trade_return_pct": -0.1768,
+            "estimated_roundtrip_cost_pct": 0.6766,
+            "net_mean_trade_return_pct": -0.8535,
+            "net_cumulative_return_pct": -72.08,
+            "benchmark_buy_hold_pct": 3.91,
+            "net_sharpe_approx": -1.65,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "2.0x Stress Impact + 20 bps Slippage",
+            "slippage_bps_one_way": 20.0,
+            "cost_multiplier": 2.0,
+            "n_trades": 138,
+            "gross_mean_trade_return_pct": -0.1768,
+            "estimated_roundtrip_cost_pct": 1.0342,
+            "net_mean_trade_return_pct": -1.211,
+            "net_cumulative_return_pct": -83.04,
+            "benchmark_buy_hold_pct": 3.91,
+            "net_sharpe_approx": -2.35,
+            "positive_net_expectancy": false
+          }
+        ],
+        "verdict_note": "Signal does not overcome realistic NSE statutory charges + 5 bps slippage."
+      },
+      "placebo_test": {
+        "permutations": 80,
+        "seed": 42,
+        "observed_roc_auc": 0.4271,
+        "observed_signal_spread_pct": 0.1038,
+        "null_auc_mean": 0.4929,
+        "null_auc_p95": 0.5208,
+        "null_spread_mean_pct": -0.0176,
+        "null_spread_p95_pct": 0.2981,
+        "empirical_auc_p_value": 1.0,
+        "empirical_spread_p_value": 0.321,
+        "rejected_null_at_alpha": false
+      },
+      "reproducibility": {
+        "git_commit_hash": "unavailable",
+        "random_seed": 42,
+        "feature_version": "quant-features-v2.0",
+        "feature_catalog_hash": "b93f7aa1d7e65f2d",
+        "python_version": "3.12.10",
+        "code_modules_audited": [
+          "drawdown_20",
+          "realized_vol_20",
+          "ret_20",
+          "ret_5"
+        ]
+      },
+      "limitations": [
+        "Universe survivorship caveat: active large-cap NSE feeds omit delisted/merged historical constituents.",
+        "Overlapping 5-bar return autocorrelation mitigated via Newey-West HAC, block bootstrap, and purge gap=6."
+      ],
+      "honest_conclusion": "FALSIFIED (20-Day Cross-Time Momentum Continuation): Disproved under out-of-sample scrutiny \u2014 Failed out-of-sample baseline Log Loss (0.7115 vs baseline 0.6972; beat baseline in 1/5 folds). | Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.3210 >= 0.05). | Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.",
+      "created_at_utc": "2026-12-09T05:55:30.621693Z"
+    },
+    {
+      "report_id": "FLS_20261209_112530_ce92a1",
+      "hypothesis": {
+        "hypothesis_id": "HYP_FALSIFY_02_RSI_MEAN_REVERSION",
+        "title": "Short-Horizon Oversold RSI(14) Mean Reversion",
+        "category": "mean_reversion",
+        "spec": {
+          "research_question": "Do oversold pullbacks (RSI-14 < 38) rebound over the next 5-bar horizon after NSE brokerage, STT, stamp & slippage?",
+          "null_hypothesis": "Oversold RSI-14 pullbacks show no genuine OOS rebound edge above base rate after transaction friction.",
+          "alternative_hypothesis": "Oversold entries beat MajorityClassBaseline out of sample and yield net positive return across folds.",
+          "dataset_definition": "RELIANCE.NS, TCS.NS, HDFCBANK.NS, INFY.NS, ICICIBANK.NS",
+          "measurement_period": "2021-12-10..2026-12-09",
+          "feature_definitions": [
+            "rsi_14",
+            "ret_1",
+            "ret_5",
+            "drawdown_20"
+          ],
+          "statistical_method": "Newey-West HAC OLS + Welch t + Target Permutation Placebo + BH FDR",
+          "alpha": 0.05
+        },
+        "feature_names": [
+          "rsi_14",
+          "ret_1",
+          "ret_5",
+          "drawdown_20"
+        ],
+        "signal_conditions": [
+          {
+            "feature": "rsi_14",
+            "operator": "<",
+            "threshold": 38.0,
+            "description": "Causal Wilder RSI(14) < 38 indicating short-term selling exhaustion."
+          }
+        ],
+        "horizon_bars": 5,
+        "direction": "LONG",
+        "model_family": "logistic_regression",
+        "holding_threshold_prob": 0.5,
+        "requires_benchmark": false,
+        "is_custom": false
+      },
+      "data_source_type": "OBSERVED_MARKET_DATA",
+      "dataset_version": "FALSIFY_5SYM_2021-12-10_2026-12-09",
+      "dataset_checksum_sha256": "68a1e2dc9491|ce734bea28a3|031ffbc9c9fa|964ceb892671|d025295e0444",
+      "universe_symbols": [
+        "HDFCBANK.NS",
+        "ICICIBANK.NS",
+        "INFY.NS",
+        "RELIANCE.NS",
+        "TCS.NS"
+      ],
+      "date_range": "2021-12-10..2026-12-09",
+      "total_aligned_rows": 6124,
+      "verdict": "FALSIFIED",
+      "falsification_reasons": [
+        "Failed out-of-sample baseline Log Loss (0.7159 vs baseline 0.6998; beat baseline in 1/5 folds).",
+        "Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.4444 >= 0.05).",
+        "Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage."
+      ],
+      "supporting_signals": [],
+      "bias_findings": [
+        {
+          "check_name": "prefix_truncation_causality",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Prefix-truncation invariance passed across 4 column(s).",
+          "evidence": {
+            "violations": [],
+            "cutoffs_checked": [
+              0.45,
+              0.72
+            ],
+            "all_violations_count": 0
+          }
+        },
+        {
+          "check_name": "future_target_leakage_probe",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "No implausible feature-to-future correlation detected (max |r| = 0.0437 < 0.65).",
+          "evidence": {
+            "max_abs_corr": 0.0437,
+            "suspects": {}
+          }
+        },
+        {
+          "check_name": "feature_distribution_shift_psi",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Feature distributions stable across split halves (max PSI = 0.0344 <= 0.25).",
+          "evidence": {
+            "max_psi": 0.0344,
+            "shifted_features": {}
+          }
+        },
+        {
+          "check_name": "survivorship_universe_bias",
+          "severity": "MEDIUM",
+          "detected": true,
+          "detail": "Tested universe (5 active ticker(s)) omits delisted/merged NSE constituents (['HDFC.NS', 'MINDTREE.NS']) in 2021-12-10..2026-12-09; multi-year equity tests retain surviving-constituent selection bias.",
+          "evidence": {
+            "universe_count": 5,
+            "delisted_or_merged_in_window": [
+              "HDFC.NS",
+              "MINDTREE.NS"
+            ],
+            "late_listings_in_window": []
+          }
+        },
+        {
+          "check_name": "ohlcv_quality_and_corporate_jumps",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Audited OHLCV artifacts: invalid_bars=0, duplicates=0, unexplained_>20pct_jumps=0.",
+          "evidence": {
+            "invalid_ohlc_count": 0,
+            "duplicate_timestamp_count": 0,
+            "outlier_jump_count": 0
+          }
+        },
+        {
+          "check_name": "in_sample_overfitting_collapse",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Train-to-OOS generalization gap controlled (0.5314 -> 0.4516, gap=+0.0798).",
+          "evidence": {
+            "train_roc_auc": 0.5314,
+            "oos_roc_auc": 0.4516,
+            "gap": 0.0798
+          }
+        },
+        {
+          "check_name": "effective_sample_power",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Sample power adequate: 112 signals across ~355 effective non-overlapping 5-bar windows.",
+          "evidence": {
+            "n_oos_rows": 1775,
+            "effective_independent_windows": 355,
+            "signal_trades": 112
+          }
+        }
+      ],
+      "critical_leakage_detected": false,
+      "statistical_summary": {
+        "raw_p_value": 0.004101,
+        "conditional_welch_p": 1.0,
+        "hedges_g": 0.0,
+        "bootstrap_95_ci": [
+          -0.000128,
+          0.005956
+        ],
+        "hac_ols_r2": 0.0,
+        "signal_trigger_count": 1047,
+        "oos_folds_beating_net": 2,
+        "bh_fdr_adjusted_p": 0.012303,
+        "bh_fdr_significant": true
+      },
+      "baseline_comparison": {
+        "candidate_roc_auc": 0.4516,
+        "baseline_roc_auc": 0.5,
+        "candidate_log_loss": 0.7159,
+        "baseline_log_loss": 0.6998,
+        "candidate_brier": 0.2612,
+        "baseline_brier": 0.2533,
+        "oos_eval_rows": 1775
+      },
+      "walk_forward_folds": [
+        {
+          "fold_index": 1,
+          "train_start": "2021-12-17",
+          "train_end": "2024-01-12",
+          "test_start": "2024-05-03",
+          "test_end": "2024-08-16",
+          "purge_gap_bars": 6,
+          "n_train": 2566,
+          "n_test": 355,
+          "candidate_roc_auc": 0.5019,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6891,
+          "baseline_log_loss": 0.6787,
+          "candidate_brier": 0.248,
+          "baseline_brier": 0.2428,
+          "signal_trades": 8,
+          "mean_gross_return_pct": 1.3852,
+          "mean_net_return_after_cost_pct": 0.9644,
+          "buy_hold_return_pct": 10.27,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": true
+        },
+        {
+          "fold_index": 2,
+          "train_start": "2021-12-17",
+          "train_end": "2024-08-13",
+          "test_start": "2024-11-28",
+          "test_end": "2025-03-07",
+          "purge_gap_bars": 6,
+          "n_train": 3275,
+          "n_test": 355,
+          "candidate_roc_auc": 0.4758,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.7001,
+          "baseline_log_loss": 0.7102,
+          "candidate_brier": 0.2535,
+          "baseline_brier": 0.2585,
+          "signal_trades": 23,
+          "mean_gross_return_pct": -0.496,
+          "mean_net_return_after_cost_pct": -0.9136,
+          "buy_hold_return_pct": -7.43,
+          "beat_baseline_log_loss": true,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 3,
+          "train_start": "2021-12-17",
+          "train_end": "2025-03-06",
+          "test_start": "2025-06-24",
+          "test_end": "2025-10-06",
+          "purge_gap_bars": 6,
+          "n_train": 3984,
+          "n_test": 355,
+          "candidate_roc_auc": 0.6437,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.7678,
+          "baseline_log_loss": 0.705,
+          "candidate_brier": 0.2864,
+          "baseline_brier": 0.2559,
+          "signal_trades": 24,
+          "mean_gross_return_pct": 0.3282,
+          "mean_net_return_after_cost_pct": -0.0906,
+          "buy_hold_return_pct": -7.07,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 4,
+          "train_start": "2021-12-17",
+          "train_end": "2025-10-03",
+          "test_start": "2026-01-16",
+          "test_end": "2026-05-06",
+          "purge_gap_bars": 6,
+          "n_train": 4693,
+          "n_test": 355,
+          "candidate_roc_auc": 0.498,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.7188,
+          "baseline_log_loss": 0.7062,
+          "candidate_brier": 0.2628,
+          "baseline_brier": 0.2565,
+          "signal_trades": 39,
+          "mean_gross_return_pct": -0.9476,
+          "mean_net_return_after_cost_pct": -1.364,
+          "buy_hold_return_pct": -15.19,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 5,
+          "train_start": "2021-12-17",
+          "train_end": "2026-05-05",
+          "test_start": "2026-08-17",
+          "test_end": "2026-12-01",
+          "purge_gap_bars": 6,
+          "n_train": 5402,
+          "n_test": 355,
+          "candidate_roc_auc": 0.4312,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.7039,
+          "baseline_log_loss": 0.6923,
+          "candidate_brier": 0.2553,
+          "baseline_brier": 0.2496,
+          "signal_trades": 19,
+          "mean_gross_return_pct": 1.6138,
+          "mean_net_return_after_cost_pct": 1.1927,
+          "buy_hold_return_pct": 11.61,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": true
+        }
+      ],
+      "cost_sensitivity": {
+        "passed_baseline_friction": false,
+        "passed_stress_friction": false,
+        "break_even_cost_erosion_pct": 0.4182,
+        "tiers": [
+          {
+            "label": "0x Gross (Frictionless)",
+            "slippage_bps_one_way": 0.0,
+            "cost_multiplier": 0.0,
+            "n_trades": 112,
+            "gross_mean_trade_return_pct": -0.0176,
+            "estimated_roundtrip_cost_pct": 0.0,
+            "net_mean_trade_return_pct": -0.0176,
+            "net_cumulative_return_pct": -8.91,
+            "benchmark_buy_hold_pct": 1.18,
+            "net_sharpe_approx": -0.03,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "1.0x Statutory NSE + 5 bps Slippage",
+            "slippage_bps_one_way": 5.0,
+            "cost_multiplier": 1.0,
+            "n_trades": 112,
+            "gross_mean_trade_return_pct": -0.0176,
+            "estimated_roundtrip_cost_pct": 0.4182,
+            "net_mean_trade_return_pct": -0.4358,
+            "net_cumulative_return_pct": -43.06,
+            "benchmark_buy_hold_pct": 1.18,
+            "net_sharpe_approx": -0.85,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "1.5x Statutory NSE + 10 bps Slippage",
+            "slippage_bps_one_way": 10.0,
+            "cost_multiplier": 1.5,
+            "n_trades": 112,
+            "gross_mean_trade_return_pct": -0.0176,
+            "estimated_roundtrip_cost_pct": 0.677,
+            "net_mean_trade_return_pct": -0.6946,
+            "net_cumulative_return_pct": -57.46,
+            "benchmark_buy_hold_pct": 1.18,
+            "net_sharpe_approx": -1.35,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "2.0x Stress Impact + 20 bps Slippage",
+            "slippage_bps_one_way": 20.0,
+            "cost_multiplier": 2.0,
+            "n_trades": 112,
+            "gross_mean_trade_return_pct": -0.0176,
+            "estimated_roundtrip_cost_pct": 1.0348,
+            "net_mean_trade_return_pct": -1.0524,
+            "net_cumulative_return_pct": -71.61,
+            "benchmark_buy_hold_pct": 1.18,
+            "net_sharpe_approx": -2.05,
+            "positive_net_expectancy": false
+          }
+        ],
+        "verdict_note": "Signal does not overcome realistic NSE statutory charges + 5 bps slippage."
+      },
+      "placebo_test": {
+        "permutations": 80,
+        "seed": 42,
+        "observed_roc_auc": 0.4516,
+        "observed_signal_spread_pct": -0.0283,
+        "null_auc_mean": 0.5038,
+        "null_auc_p95": 0.5378,
+        "null_spread_mean_pct": -0.0453,
+        "null_spread_p95_pct": 0.399,
+        "empirical_auc_p_value": 1.0,
+        "empirical_spread_p_value": 0.4444,
+        "rejected_null_at_alpha": false
+      },
+      "reproducibility": {
+        "git_commit_hash": "unavailable",
+        "random_seed": 42,
+        "feature_version": "quant-features-v2.0",
+        "feature_catalog_hash": "b93f7aa1d7e65f2d",
+        "python_version": "3.12.10",
+        "code_modules_audited": [
+          "drawdown_20",
+          "ret_1",
+          "ret_5",
+          "rsi_14"
+        ]
+      },
+      "limitations": [
+        "Universe survivorship caveat: active large-cap NSE feeds omit delisted/merged historical constituents.",
+        "Overlapping 5-bar return autocorrelation mitigated via Newey-West HAC, block bootstrap, and purge gap=6."
+      ],
+      "honest_conclusion": "FALSIFIED (Short-Horizon Oversold RSI(14) Mean Reversion): Disproved under out-of-sample scrutiny \u2014 Failed out-of-sample baseline Log Loss (0.7159 vs baseline 0.6998; beat baseline in 1/5 folds). | Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.4444 >= 0.05). | Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.",
+      "created_at_utc": "2026-12-09T05:55:31.989328Z"
+    },
+    {
+      "report_id": "FLS_20261209_112531_4d4526",
+      "hypothesis": {
+        "hypothesis_id": "HYP_FALSIFY_03_LOW_VOL_ANOMALY",
+        "title": "Low-Volatility Defensive Risk-Adjusted Outperformance",
+        "category": "volatility_clustering",
+        "spec": {
+          "research_question": "Does lower causal realized & Garman-Klass volatility predict superior 5-bar directional stability vs high-volatility regimes?",
+          "null_hypothesis": "Volatility conditioning adds zero OOS classification skill or positive net-of-cost return vs baseline.",
+          "alternative_hypothesis": "Lower-volatility episodes achieve statistically superior OOS Log Loss and positive net expectancy.",
+          "dataset_definition": "RELIANCE.NS, TCS.NS, HDFCBANK.NS, INFY.NS, ICICIBANK.NS",
+          "measurement_period": "2021-12-10..2026-12-09",
+          "feature_definitions": [
+            "realized_vol_20",
+            "parkinson_vol_20",
+            "garman_klass_vol_20",
+            "ret_5"
+          ],
+          "statistical_method": "Newey-West HAC OLS + Block Bootstrap CI + Purged Walk-Forward",
+          "alpha": 0.05
+        },
+        "feature_names": [
+          "realized_vol_20",
+          "parkinson_vol_20",
+          "garman_klass_vol_20",
+          "ret_5"
+        ],
+        "signal_conditions": [
+          {
+            "feature": "realized_vol_20",
+            "operator": "lt_expanding_p25",
+            "threshold": 0.0,
+            "description": "Trailing 20-day realized volatility below causal expanding 25th percentile."
+          }
+        ],
+        "horizon_bars": 5,
+        "direction": "LONG",
+        "model_family": "random_forest",
+        "holding_threshold_prob": 0.5,
+        "requires_benchmark": false,
+        "is_custom": false
+      },
+      "data_source_type": "OBSERVED_MARKET_DATA",
+      "dataset_version": "FALSIFY_5SYM_2021-12-10_2026-12-09",
+      "dataset_checksum_sha256": "68a1e2dc9491|ce734bea28a3|031ffbc9c9fa|964ceb892671|d025295e0444",
+      "universe_symbols": [
+        "HDFCBANK.NS",
+        "ICICIBANK.NS",
+        "INFY.NS",
+        "RELIANCE.NS",
+        "TCS.NS"
+      ],
+      "date_range": "2021-12-10..2026-12-09",
+      "total_aligned_rows": 6099,
+      "verdict": "FALSIFIED",
+      "falsification_reasons": [
+        "Failed out-of-sample baseline Log Loss (0.7119 vs baseline 0.6987; beat baseline in 1/5 folds).",
+        "Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.9136 >= 0.05).",
+        "Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage."
+      ],
+      "supporting_signals": [],
+      "bias_findings": [
+        {
+          "check_name": "prefix_truncation_causality",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Prefix-truncation invariance passed across 4 column(s).",
+          "evidence": {
+            "violations": [],
+            "cutoffs_checked": [
+              0.45,
+              0.72
+            ],
+            "all_violations_count": 0
+          }
+        },
+        {
+          "check_name": "future_target_leakage_probe",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "No implausible feature-to-future correlation detected (max |r| = 0.0235 < 0.65).",
+          "evidence": {
+            "max_abs_corr": 0.0235,
+            "suspects": {}
+          }
+        },
+        {
+          "check_name": "feature_distribution_shift_psi",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Feature distributions stable across split halves (max PSI = 0.0523 <= 0.25).",
+          "evidence": {
+            "max_psi": 0.0523,
+            "shifted_features": {}
+          }
+        },
+        {
+          "check_name": "survivorship_universe_bias",
+          "severity": "MEDIUM",
+          "detected": true,
+          "detail": "Tested universe (5 active ticker(s)) omits delisted/merged NSE constituents (['HDFC.NS', 'MINDTREE.NS']) in 2021-12-10..2026-12-09; multi-year equity tests retain surviving-constituent selection bias.",
+          "evidence": {
+            "universe_count": 5,
+            "delisted_or_merged_in_window": [
+              "HDFC.NS",
+              "MINDTREE.NS"
+            ],
+            "late_listings_in_window": []
+          }
+        },
+        {
+          "check_name": "ohlcv_quality_and_corporate_jumps",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Audited OHLCV artifacts: invalid_bars=0, duplicates=0, unexplained_>20pct_jumps=0.",
+          "evidence": {
+            "invalid_ohlc_count": 0,
+            "duplicate_timestamp_count": 0,
+            "outlier_jump_count": 0
+          }
+        },
+        {
+          "check_name": "in_sample_overfitting_collapse",
+          "severity": "HIGH",
+          "detected": true,
+          "detail": "Overfitting gap detected: train ROC-AUC=0.5497 collapses to OOS=0.4523 (gap=+0.0974).",
+          "evidence": {
+            "train_roc_auc": 0.5497,
+            "oos_roc_auc": 0.4523,
+            "gap": 0.0974
+          }
+        },
+        {
+          "check_name": "effective_sample_power",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Sample power adequate: 89 signals across ~353 effective non-overlapping 5-bar windows.",
+          "evidence": {
+            "n_oos_rows": 1765,
+            "effective_independent_windows": 353,
+            "signal_trades": 89
+          }
+        }
+      ],
+      "critical_leakage_detected": false,
+      "statistical_summary": {
+        "raw_p_value": 0.17185,
+        "conditional_welch_p": 1.0,
+        "hedges_g": 0.0,
+        "bootstrap_95_ci": [
+          -0.001719,
+          0.0019
+        ],
+        "hac_ols_r2": 0.0,
+        "signal_trigger_count": 1984,
+        "oos_folds_beating_net": 1,
+        "bh_fdr_adjusted_p": 0.28501,
+        "bh_fdr_significant": false
+      },
+      "baseline_comparison": {
+        "candidate_roc_auc": 0.4523,
+        "baseline_roc_auc": 0.5,
+        "candidate_log_loss": 0.7119,
+        "baseline_log_loss": 0.6987,
+        "candidate_brier": 0.2592,
+        "baseline_brier": 0.2527,
+        "oos_eval_rows": 1765
+      },
+      "walk_forward_folds": [
+        {
+          "fold_index": 1,
+          "train_start": "2021-12-24",
+          "train_end": "2024-01-16",
+          "test_start": "2024-05-07",
+          "test_end": "2024-08-20",
+          "purge_gap_bars": 6,
+          "n_train": 2555,
+          "n_test": 353,
+          "candidate_roc_auc": 0.3584,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6888,
+          "baseline_log_loss": 0.678,
+          "candidate_brier": 0.2478,
+          "baseline_brier": 0.2424,
+          "signal_trades": 13,
+          "mean_gross_return_pct": 2.0966,
+          "mean_net_return_after_cost_pct": 1.6741,
+          "buy_hold_return_pct": 12.78,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": true
+        },
+        {
+          "fold_index": 2,
+          "train_start": "2021-12-24",
+          "train_end": "2024-08-19",
+          "test_start": "2024-12-02",
+          "test_end": "2025-03-11",
+          "purge_gap_bars": 6,
+          "n_train": 3261,
+          "n_test": 353,
+          "candidate_roc_auc": 0.5162,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.697,
+          "baseline_log_loss": 0.7119,
+          "candidate_brier": 0.2519,
+          "baseline_brier": 0.2594,
+          "signal_trades": 16,
+          "mean_gross_return_pct": -1.2648,
+          "mean_net_return_after_cost_pct": -1.681,
+          "buy_hold_return_pct": -8.84,
+          "beat_baseline_log_loss": true,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 3,
+          "train_start": "2021-12-24",
+          "train_end": "2025-03-10",
+          "test_start": "2025-06-26",
+          "test_end": "2025-10-07",
+          "purge_gap_bars": 6,
+          "n_train": 3967,
+          "n_test": 353,
+          "candidate_roc_auc": 0.4806,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.7607,
+          "baseline_log_loss": 0.7039,
+          "candidate_brier": 0.2831,
+          "baseline_brier": 0.2554,
+          "signal_trades": 51,
+          "mean_gross_return_pct": -0.4675,
+          "mean_net_return_after_cost_pct": -0.8846,
+          "buy_hold_return_pct": -7.44,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 4,
+          "train_start": "2021-12-24",
+          "train_end": "2025-10-06",
+          "test_start": "2026-01-19",
+          "test_end": "2026-05-06",
+          "purge_gap_bars": 6,
+          "n_train": 4673,
+          "n_test": 353,
+          "candidate_roc_auc": 0.4753,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.7153,
+          "baseline_log_loss": 0.7052,
+          "candidate_brier": 0.261,
+          "baseline_brier": 0.256,
+          "signal_trades": 3,
+          "mean_gross_return_pct": -1.4487,
+          "mean_net_return_after_cost_pct": -1.8634,
+          "buy_hold_return_pct": -14.67,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 5,
+          "train_start": "2021-12-24",
+          "train_end": "2026-05-05",
+          "test_start": "2026-08-17",
+          "test_end": "2026-12-01",
+          "purge_gap_bars": 6,
+          "n_train": 5379,
+          "n_test": 353,
+          "candidate_roc_auc": 0.4794,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6976,
+          "baseline_log_loss": 0.6925,
+          "candidate_brier": 0.2522,
+          "baseline_brier": 0.2497,
+          "signal_trades": 6,
+          "mean_gross_return_pct": -0.3898,
+          "mean_net_return_after_cost_pct": -0.8065,
+          "buy_hold_return_pct": 12.63,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        }
+      ],
+      "cost_sensitivity": {
+        "passed_baseline_friction": false,
+        "passed_stress_friction": false,
+        "break_even_cost_erosion_pct": 0.4176,
+        "tiers": [
+          {
+            "label": "0x Gross (Frictionless)",
+            "slippage_bps_one_way": 0.0,
+            "cost_multiplier": 0.0,
+            "n_trades": 89,
+            "gross_mean_trade_return_pct": -0.2642,
+            "estimated_roundtrip_cost_pct": 0.0,
+            "net_mean_trade_return_pct": -0.2642,
+            "net_cumulative_return_pct": -23.64,
+            "benchmark_buy_hold_pct": 2.6,
+            "net_sharpe_approx": -0.67,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "1.0x Statutory NSE + 5 bps Slippage",
+            "slippage_bps_one_way": 5.0,
+            "cost_multiplier": 1.0,
+            "n_trades": 89,
+            "gross_mean_trade_return_pct": -0.2642,
+            "estimated_roundtrip_cost_pct": 0.4176,
+            "net_mean_trade_return_pct": -0.6818,
+            "net_cumulative_return_pct": -47.45,
+            "benchmark_buy_hold_pct": 2.6,
+            "net_sharpe_approx": -1.74,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "1.5x Statutory NSE + 10 bps Slippage",
+            "slippage_bps_one_way": 10.0,
+            "cost_multiplier": 1.5,
+            "n_trades": 89,
+            "gross_mean_trade_return_pct": -0.2642,
+            "estimated_roundtrip_cost_pct": 0.676,
+            "net_mean_trade_return_pct": -0.9401,
+            "net_cumulative_return_pct": -58.32,
+            "benchmark_buy_hold_pct": 2.6,
+            "net_sharpe_approx": -2.4,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "2.0x Stress Impact + 20 bps Slippage",
+            "slippage_bps_one_way": 20.0,
+            "cost_multiplier": 2.0,
+            "n_trades": 89,
+            "gross_mean_trade_return_pct": -0.2642,
+            "estimated_roundtrip_cost_pct": 1.0331,
+            "net_mean_trade_return_pct": -1.2973,
+            "net_cumulative_return_pct": -69.78,
+            "benchmark_buy_hold_pct": 2.6,
+            "net_sharpe_approx": -3.32,
+            "positive_net_expectancy": false
+          }
+        ],
+        "verdict_note": "Signal does not overcome realistic NSE statutory charges + 5 bps slippage."
+      },
+      "placebo_test": {
+        "permutations": 80,
+        "seed": 42,
+        "observed_roc_auc": 0.4523,
+        "observed_signal_spread_pct": -0.2524,
+        "null_auc_mean": 0.5053,
+        "null_auc_p95": 0.5372,
+        "null_spread_mean_pct": 0.0467,
+        "null_spread_p95_pct": 0.3671,
+        "empirical_auc_p_value": 1.0,
+        "empirical_spread_p_value": 0.9136,
+        "rejected_null_at_alpha": false
+      },
+      "reproducibility": {
+        "git_commit_hash": "unavailable",
+        "random_seed": 42,
+        "feature_version": "quant-features-v2.0",
+        "feature_catalog_hash": "b93f7aa1d7e65f2d",
+        "python_version": "3.12.10",
+        "code_modules_audited": [
+          "garman_klass_vol_20",
+          "parkinson_vol_20",
+          "realized_vol_20",
+          "ret_5"
+        ]
+      },
+      "limitations": [
+        "Universe survivorship caveat: active large-cap NSE feeds omit delisted/merged historical constituents.",
+        "Overlapping 5-bar return autocorrelation mitigated via Newey-West HAC, block bootstrap, and purge gap=6."
+      ],
+      "honest_conclusion": "FALSIFIED (Low-Volatility Defensive Risk-Adjusted Outperformance): Disproved under out-of-sample scrutiny \u2014 Failed out-of-sample baseline Log Loss (0.7119 vs baseline 0.6987; beat baseline in 1/5 folds). | Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.9136 >= 0.05). | Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.",
+      "created_at_utc": "2026-12-09T05:55:33.842780Z"
+    },
+    {
+      "report_id": "FLS_20261209_112533_e90959",
+      "hypothesis": {
+        "hypothesis_id": "HYP_FALSIFY_04_AMIHUD_ILLIQUIDITY",
+        "title": "Amihud Rupee Illiquidity Rebound Hypothesis",
+        "category": "liquidity_illiquidity",
+        "spec": {
+          "research_question": "Does elevated causal Amihud illiquidity forecast positive 5-bar compensation in Indian large-cap equities after impact costs?",
+          "null_hypothesis": "Amihud illiquidity offers no genuine compensation net of realistic slippage and statutory fees.",
+          "alternative_hypothesis": "High trailing Amihud illiquidity predicts positive OOS excess returns surviving 10-20 bps slippage.",
+          "dataset_definition": "RELIANCE.NS, TCS.NS, HDFCBANK.NS, INFY.NS, ICICIBANK.NS",
+          "measurement_period": "2021-12-10..2026-12-09",
+          "feature_definitions": [
+            "amihud_illiq_20",
+            "volume_z_20",
+            "ret_1",
+            "realized_vol_20"
+          ],
+          "statistical_method": "Newey-West HAC OLS + Slippage/Fee Stress + Cross-Hypothesis BH FDR",
+          "alpha": 0.05
+        },
+        "feature_names": [
+          "amihud_illiq_20",
+          "volume_z_20",
+          "ret_1",
+          "realized_vol_20"
+        ],
+        "signal_conditions": [
+          {
+            "feature": "amihud_illiq_20",
+            "operator": "gt_expanding_p75",
+            "threshold": 0.0,
+            "description": "Trailing 20d Amihud illiquidity above causal expanding 75th percentile."
+          }
+        ],
+        "horizon_bars": 5,
+        "direction": "LONG",
+        "model_family": "logistic_regression",
+        "holding_threshold_prob": 0.5,
+        "requires_benchmark": false,
+        "is_custom": false
+      },
+      "data_source_type": "OBSERVED_MARKET_DATA",
+      "dataset_version": "FALSIFY_5SYM_2021-12-10_2026-12-09",
+      "dataset_checksum_sha256": "68a1e2dc9491|ce734bea28a3|031ffbc9c9fa|964ceb892671|d025295e0444",
+      "universe_symbols": [
+        "HDFCBANK.NS",
+        "ICICIBANK.NS",
+        "INFY.NS",
+        "RELIANCE.NS",
+        "TCS.NS"
+      ],
+      "date_range": "2021-12-10..2026-12-09",
+      "total_aligned_rows": 6099,
+      "verdict": "FALSIFIED",
+      "falsification_reasons": [
+        "Failed out-of-sample baseline Log Loss (0.7100 vs baseline 0.6987; beat baseline in 1/5 folds).",
+        "Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.3333 >= 0.05).",
+        "Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage."
+      ],
+      "supporting_signals": [],
+      "bias_findings": [
+        {
+          "check_name": "prefix_truncation_causality",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Prefix-truncation invariance passed across 4 column(s).",
+          "evidence": {
+            "violations": [],
+            "cutoffs_checked": [
+              0.45,
+              0.72
+            ],
+            "all_violations_count": 0
+          }
+        },
+        {
+          "check_name": "future_target_leakage_probe",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "No implausible feature-to-future correlation detected (max |r| = 0.0193 < 0.65).",
+          "evidence": {
+            "max_abs_corr": 0.0193,
+            "suspects": {}
+          }
+        },
+        {
+          "check_name": "feature_distribution_shift_psi",
+          "severity": "MEDIUM",
+          "detected": true,
+          "detail": "Major non-stationarity (PSI > 0.25) in 1/4 feature(s): {'amihud_illiq_20': 0.4325}",
+          "evidence": {
+            "max_psi": 0.4325,
+            "shifted_features": {
+              "amihud_illiq_20": 0.4325
+            }
+          }
+        },
+        {
+          "check_name": "survivorship_universe_bias",
+          "severity": "MEDIUM",
+          "detected": true,
+          "detail": "Tested universe (5 active ticker(s)) omits delisted/merged NSE constituents (['HDFC.NS', 'MINDTREE.NS']) in 2021-12-10..2026-12-09; multi-year equity tests retain surviving-constituent selection bias.",
+          "evidence": {
+            "universe_count": 5,
+            "delisted_or_merged_in_window": [
+              "HDFC.NS",
+              "MINDTREE.NS"
+            ],
+            "late_listings_in_window": []
+          }
+        },
+        {
+          "check_name": "ohlcv_quality_and_corporate_jumps",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Audited OHLCV artifacts: invalid_bars=0, duplicates=0, unexplained_>20pct_jumps=0.",
+          "evidence": {
+            "invalid_ohlc_count": 0,
+            "duplicate_timestamp_count": 0,
+            "outlier_jump_count": 0
+          }
+        },
+        {
+          "check_name": "in_sample_overfitting_collapse",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Train-to-OOS generalization gap controlled (0.5135 -> 0.4489, gap=+0.0646).",
+          "evidence": {
+            "train_roc_auc": 0.5135,
+            "oos_roc_auc": 0.4489,
+            "gap": 0.0646
+          }
+        },
+        {
+          "check_name": "effective_sample_power",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Sample power adequate: 46 signals across ~353 effective non-overlapping 5-bar windows.",
+          "evidence": {
+            "n_oos_rows": 1765,
+            "effective_independent_windows": 353,
+            "signal_trades": 46
+          }
+        }
+      ],
+      "critical_leakage_detected": false,
+      "statistical_summary": {
+        "raw_p_value": 0.25617,
+        "conditional_welch_p": 1.0,
+        "hedges_g": 0.0,
+        "bootstrap_95_ci": [
+          -0.000681,
+          0.008235
+        ],
+        "hac_ols_r2": 0.0,
+        "signal_trigger_count": 711,
+        "oos_folds_beating_net": 0,
+        "bh_fdr_adjusted_p": 0.287282,
+        "bh_fdr_significant": false
+      },
+      "baseline_comparison": {
+        "candidate_roc_auc": 0.4489,
+        "baseline_roc_auc": 0.5,
+        "candidate_log_loss": 0.71,
+        "baseline_log_loss": 0.6987,
+        "candidate_brier": 0.2583,
+        "baseline_brier": 0.2527,
+        "oos_eval_rows": 1765
+      },
+      "walk_forward_folds": [
+        {
+          "fold_index": 1,
+          "train_start": "2021-12-24",
+          "train_end": "2024-01-16",
+          "test_start": "2024-05-07",
+          "test_end": "2024-08-20",
+          "purge_gap_bars": 6,
+          "n_train": 2555,
+          "n_test": 353,
+          "candidate_roc_auc": 0.4613,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6882,
+          "baseline_log_loss": 0.678,
+          "candidate_brier": 0.2475,
+          "baseline_brier": 0.2424,
+          "signal_trades": 1,
+          "mean_gross_return_pct": -3.6653,
+          "mean_net_return_after_cost_pct": -4.0815,
+          "buy_hold_return_pct": 12.78,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 2,
+          "train_start": "2021-12-24",
+          "train_end": "2024-08-19",
+          "test_start": "2024-12-02",
+          "test_end": "2025-03-11",
+          "purge_gap_bars": 6,
+          "n_train": 3261,
+          "n_test": 353,
+          "candidate_roc_auc": 0.5436,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6959,
+          "baseline_log_loss": 0.7119,
+          "candidate_brier": 0.2514,
+          "baseline_brier": 0.2594,
+          "signal_trades": 6,
+          "mean_gross_return_pct": -1.2563,
+          "mean_net_return_after_cost_pct": -1.6729,
+          "buy_hold_return_pct": -8.84,
+          "beat_baseline_log_loss": true,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 3,
+          "train_start": "2021-12-24",
+          "train_end": "2025-03-10",
+          "test_start": "2025-06-26",
+          "test_end": "2025-10-07",
+          "purge_gap_bars": 6,
+          "n_train": 3967,
+          "n_test": 353,
+          "candidate_roc_auc": 0.5246,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.748,
+          "baseline_log_loss": 0.7039,
+          "candidate_brier": 0.277,
+          "baseline_brier": 0.2554,
+          "signal_trades": 1,
+          "mean_gross_return_pct": 0.2342,
+          "mean_net_return_after_cost_pct": -0.1845,
+          "buy_hold_return_pct": -7.44,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 4,
+          "train_start": "2021-12-24",
+          "train_end": "2025-10-06",
+          "test_start": "2026-01-19",
+          "test_end": "2026-05-06",
+          "purge_gap_bars": 6,
+          "n_train": 4673,
+          "n_test": 353,
+          "candidate_roc_auc": 0.4533,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.7233,
+          "baseline_log_loss": 0.7052,
+          "candidate_brier": 0.265,
+          "baseline_brier": 0.256,
+          "signal_trades": 7,
+          "mean_gross_return_pct": 0.0408,
+          "mean_net_return_after_cost_pct": -0.3776,
+          "buy_hold_return_pct": -14.67,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 5,
+          "train_start": "2021-12-24",
+          "train_end": "2026-05-05",
+          "test_start": "2026-08-17",
+          "test_end": "2026-12-01",
+          "purge_gap_bars": 6,
+          "n_train": 5379,
+          "n_test": 353,
+          "candidate_roc_auc": 0.5786,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6945,
+          "baseline_log_loss": 0.6925,
+          "candidate_brier": 0.2507,
+          "baseline_brier": 0.2497,
+          "signal_trades": 31,
+          "mean_gross_return_pct": -0.1948,
+          "mean_net_return_after_cost_pct": -0.6122,
+          "buy_hold_return_pct": 12.63,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        }
+      ],
+      "cost_sensitivity": {
+        "passed_baseline_friction": false,
+        "passed_stress_friction": false,
+        "break_even_cost_erosion_pct": 0.4175,
+        "tiers": [
+          {
+            "label": "0x Gross (Frictionless)",
+            "slippage_bps_one_way": 0.0,
+            "cost_multiplier": 0.0,
+            "n_trades": 46,
+            "gross_mean_trade_return_pct": -0.3635,
+            "estimated_roundtrip_cost_pct": 0.0,
+            "net_mean_trade_return_pct": -0.3635,
+            "net_cumulative_return_pct": -18.04,
+            "benchmark_buy_hold_pct": 2.6,
+            "net_sharpe_approx": -0.69,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "1.0x Statutory NSE + 5 bps Slippage",
+            "slippage_bps_one_way": 5.0,
+            "cost_multiplier": 1.0,
+            "n_trades": 46,
+            "gross_mean_trade_return_pct": -0.3635,
+            "estimated_roundtrip_cost_pct": 0.4175,
+            "net_mean_trade_return_pct": -0.781,
+            "net_cumulative_return_pct": -32.44,
+            "benchmark_buy_hold_pct": 2.6,
+            "net_sharpe_approx": -1.49,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "1.5x Statutory NSE + 10 bps Slippage",
+            "slippage_bps_one_way": 10.0,
+            "cost_multiplier": 1.5,
+            "n_trades": 46,
+            "gross_mean_trade_return_pct": -0.3635,
+            "estimated_roundtrip_cost_pct": 0.6757,
+            "net_mean_trade_return_pct": -1.0392,
+            "net_cumulative_return_pct": -40.08,
+            "benchmark_buy_hold_pct": 2.6,
+            "net_sharpe_approx": -1.98,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "2.0x Stress Impact + 20 bps Slippage",
+            "slippage_bps_one_way": 20.0,
+            "cost_multiplier": 2.0,
+            "n_trades": 46,
+            "gross_mean_trade_return_pct": -0.3635,
+            "estimated_roundtrip_cost_pct": 1.0326,
+            "net_mean_trade_return_pct": -1.3961,
+            "net_cumulative_return_pct": -49.26,
+            "benchmark_buy_hold_pct": 2.6,
+            "net_sharpe_approx": -2.67,
+            "positive_net_expectancy": false
+          }
+        ],
+        "verdict_note": "Signal does not overcome realistic NSE statutory charges + 5 bps slippage."
+      },
+      "placebo_test": {
+        "permutations": 80,
+        "seed": 42,
+        "observed_roc_auc": 0.4489,
+        "observed_signal_spread_pct": 0.0545,
+        "null_auc_mean": 0.5075,
+        "null_auc_p95": 0.5381,
+        "null_spread_mean_pct": -0.0773,
+        "null_spread_p95_pct": 0.402,
+        "empirical_auc_p_value": 1.0,
+        "empirical_spread_p_value": 0.3333,
+        "rejected_null_at_alpha": false
+      },
+      "reproducibility": {
+        "git_commit_hash": "unavailable",
+        "random_seed": 42,
+        "feature_version": "quant-features-v2.0",
+        "feature_catalog_hash": "b93f7aa1d7e65f2d",
+        "python_version": "3.12.10",
+        "code_modules_audited": [
+          "amihud_illiq_20",
+          "realized_vol_20",
+          "ret_1",
+          "volume_z_20"
+        ]
+      },
+      "limitations": [
+        "Universe survivorship caveat: active large-cap NSE feeds omit delisted/merged historical constituents.",
+        "Overlapping 5-bar return autocorrelation mitigated via Newey-West HAC, block bootstrap, and purge gap=6."
+      ],
+      "honest_conclusion": "FALSIFIED (Amihud Rupee Illiquidity Rebound Hypothesis): Disproved under out-of-sample scrutiny \u2014 Failed out-of-sample baseline Log Loss (0.7100 vs baseline 0.6987; beat baseline in 1/5 folds). | Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.3333 >= 0.05). | Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.",
+      "created_at_utc": "2026-12-09T05:55:34.976737Z"
+    },
+    {
+      "report_id": "FLS_20261209_112534_876154",
+      "hypothesis": {
+        "hypothesis_id": "HYP_FALSIFY_05_NIFTY_REL_STRENGTH",
+        "title": "Nifty-50 (^NSEI) Relative Strength Persistence",
+        "category": "relative_strength_beta",
+        "spec": {
+          "research_question": "Do equities exhibiting positive 20-day relative strength vs ^NSEI persist over 5-bar horizons after transaction charges?",
+          "null_hypothesis": "Outperformance vs ^NSEI reverses or disappears out of sample once adjusted for base rate and fees.",
+          "alternative_hypothesis": "Positive causal relative_strength_20 yields OOS Log Loss reduction and positive net return.",
+          "dataset_definition": "RELIANCE.NS, TCS.NS, HDFCBANK.NS, INFY.NS, ICICIBANK.NS (vs ^NSEI)",
+          "measurement_period": "2021-12-10..2026-12-09",
+          "feature_definitions": [
+            "relative_strength_20",
+            "rolling_beta_60",
+            "index_ret_20",
+            "ret_20"
+          ],
+          "statistical_method": "Market-Relative HAC OLS + Purged Walk-Forward + Permutation Null",
+          "alpha": 0.05
+        },
+        "feature_names": [
+          "relative_strength_20",
+          "rolling_beta_60",
+          "index_ret_20",
+          "ret_20"
+        ],
+        "signal_conditions": [
+          {
+            "feature": "relative_strength_20",
+            "operator": ">",
+            "threshold": 0.01,
+            "description": "Stock outperforms Nifty 50 by > 1.0% over trailing 20 trading days."
+          }
+        ],
+        "horizon_bars": 5,
+        "direction": "LONG",
+        "model_family": "gradient_boosting",
+        "holding_threshold_prob": 0.5,
+        "requires_benchmark": true,
+        "is_custom": false
+      },
+      "data_source_type": "OBSERVED_MARKET_DATA",
+      "dataset_version": "FALSIFY_5SYM_2021-12-10_2026-12-09",
+      "dataset_checksum_sha256": "68a1e2dc9491|ce734bea28a3|031ffbc9c9fa|964ceb892671|d025295e0444",
+      "universe_symbols": [
+        "HDFCBANK.NS",
+        "ICICIBANK.NS",
+        "INFY.NS",
+        "RELIANCE.NS",
+        "TCS.NS"
+      ],
+      "date_range": "2021-12-10..2026-12-09",
+      "total_aligned_rows": 6049,
+      "verdict": "FALSIFIED",
+      "falsification_reasons": [
+        "Failed out-of-sample baseline Log Loss (0.7065 vs baseline 0.6972; beat baseline in 1/5 folds).",
+        "Failed block-permutation placebo null test (AUC p=0.9877, spread p=0.8642 >= 0.05).",
+        "Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage."
+      ],
+      "supporting_signals": [],
+      "bias_findings": [
+        {
+          "check_name": "prefix_truncation_causality",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Prefix-truncation invariance passed across 4 column(s).",
+          "evidence": {
+            "violations": [],
+            "cutoffs_checked": [
+              0.45,
+              0.72
+            ],
+            "all_violations_count": 0
+          }
+        },
+        {
+          "check_name": "future_target_leakage_probe",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "No implausible feature-to-future correlation detected (max |r| = 0.0267 < 0.65).",
+          "evidence": {
+            "max_abs_corr": 0.0267,
+            "suspects": {}
+          }
+        },
+        {
+          "check_name": "feature_distribution_shift_psi",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Feature distributions stable across split halves (max PSI = 0.1616 <= 0.25).",
+          "evidence": {
+            "max_psi": 0.1616,
+            "shifted_features": {}
+          }
+        },
+        {
+          "check_name": "survivorship_universe_bias",
+          "severity": "MEDIUM",
+          "detected": true,
+          "detail": "Tested universe (5 active ticker(s)) omits delisted/merged NSE constituents (['HDFC.NS', 'MINDTREE.NS']) in 2021-12-10..2026-12-09; multi-year equity tests retain surviving-constituent selection bias.",
+          "evidence": {
+            "universe_count": 5,
+            "delisted_or_merged_in_window": [
+              "HDFC.NS",
+              "MINDTREE.NS"
+            ],
+            "late_listings_in_window": []
+          }
+        },
+        {
+          "check_name": "ohlcv_quality_and_corporate_jumps",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Audited OHLCV artifacts: invalid_bars=0, duplicates=0, unexplained_>20pct_jumps=0.",
+          "evidence": {
+            "invalid_ohlc_count": 0,
+            "duplicate_timestamp_count": 0,
+            "outlier_jump_count": 0
+          }
+        },
+        {
+          "check_name": "in_sample_overfitting_collapse",
+          "severity": "HIGH",
+          "detected": true,
+          "detail": "Overfitting gap detected: train ROC-AUC=0.5405 collapses to OOS=0.4590 (gap=+0.0815).",
+          "evidence": {
+            "train_roc_auc": 0.5405,
+            "oos_roc_auc": 0.459,
+            "gap": 0.0815
+          }
+        },
+        {
+          "check_name": "effective_sample_power",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Sample power adequate: 161 signals across ~350 effective non-overlapping 5-bar windows.",
+          "evidence": {
+            "n_oos_rows": 1750,
+            "effective_independent_windows": 350,
+            "signal_trades": 161
+          }
+        }
+      ],
+      "critical_leakage_detected": false,
+      "statistical_summary": {
+        "raw_p_value": 0.190007,
+        "conditional_welch_p": 1.0,
+        "hedges_g": 0.0,
+        "bootstrap_95_ci": [
+          -0.003014,
+          0.000834
+        ],
+        "hac_ols_r2": 0.0,
+        "signal_trigger_count": 2309,
+        "oos_folds_beating_net": 2,
+        "bh_fdr_adjusted_p": 0.28501,
+        "bh_fdr_significant": false
+      },
+      "baseline_comparison": {
+        "candidate_roc_auc": 0.459,
+        "baseline_roc_auc": 0.5,
+        "candidate_log_loss": 0.7065,
+        "baseline_log_loss": 0.6972,
+        "candidate_brier": 0.2566,
+        "baseline_brier": 0.252,
+        "oos_eval_rows": 1750
+      },
+      "walk_forward_folds": [
+        {
+          "fold_index": 1,
+          "train_start": "2022-01-07",
+          "train_end": "2024-01-25",
+          "test_start": "2024-05-15",
+          "test_end": "2024-08-26",
+          "purge_gap_bars": 6,
+          "n_train": 2534,
+          "n_test": 350,
+          "candidate_roc_auc": 0.4678,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6898,
+          "baseline_log_loss": 0.6786,
+          "candidate_brier": 0.2483,
+          "baseline_brier": 0.2427,
+          "signal_trades": 34,
+          "mean_gross_return_pct": 0.5085,
+          "mean_net_return_after_cost_pct": 0.0885,
+          "buy_hold_return_pct": 15.37,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": true
+        },
+        {
+          "fold_index": 2,
+          "train_start": "2022-01-07",
+          "train_end": "2024-08-23",
+          "test_start": "2024-12-06",
+          "test_end": "2025-03-17",
+          "purge_gap_bars": 6,
+          "n_train": 3234,
+          "n_test": 350,
+          "candidate_roc_auc": 0.6697,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6901,
+          "baseline_log_loss": 0.7097,
+          "candidate_brier": 0.2485,
+          "baseline_brier": 0.2582,
+          "signal_trades": 40,
+          "mean_gross_return_pct": -0.596,
+          "mean_net_return_after_cost_pct": -1.0132,
+          "buy_hold_return_pct": -11.3,
+          "beat_baseline_log_loss": true,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 3,
+          "train_start": "2022-01-07",
+          "train_end": "2025-03-13",
+          "test_start": "2025-07-01",
+          "test_end": "2025-10-09",
+          "purge_gap_bars": 6,
+          "n_train": 3934,
+          "n_test": 350,
+          "candidate_roc_auc": 0.4935,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.7435,
+          "baseline_log_loss": 0.7017,
+          "candidate_brier": 0.2748,
+          "baseline_brier": 0.2543,
+          "signal_trades": 22,
+          "mean_gross_return_pct": -0.9545,
+          "mean_net_return_after_cost_pct": -1.3712,
+          "buy_hold_return_pct": -6.69,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 4,
+          "train_start": "2022-01-07",
+          "train_end": "2025-10-08",
+          "test_start": "2026-01-21",
+          "test_end": "2026-05-07",
+          "purge_gap_bars": 6,
+          "n_train": 4634,
+          "n_test": 350,
+          "candidate_roc_auc": 0.5559,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.7096,
+          "baseline_log_loss": 0.7048,
+          "candidate_brier": 0.2582,
+          "baseline_brier": 0.2558,
+          "signal_trades": 26,
+          "mean_gross_return_pct": -2.1242,
+          "mean_net_return_after_cost_pct": -2.5382,
+          "buy_hold_return_pct": -13.85,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 5,
+          "train_start": "2022-01-07",
+          "train_end": "2026-05-06",
+          "test_start": "2026-08-18",
+          "test_end": "2026-11-30",
+          "purge_gap_bars": 6,
+          "n_train": 5334,
+          "n_test": 350,
+          "candidate_roc_auc": 0.3766,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6996,
+          "baseline_log_loss": 0.6925,
+          "candidate_brier": 0.2532,
+          "baseline_brier": 0.2497,
+          "signal_trades": 41,
+          "mean_gross_return_pct": 0.6871,
+          "mean_net_return_after_cost_pct": 0.2675,
+          "buy_hold_return_pct": 13.04,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": true
+        }
+      ],
+      "cost_sensitivity": {
+        "passed_baseline_friction": false,
+        "passed_stress_friction": false,
+        "break_even_cost_erosion_pct": 0.4177,
+        "tiers": [
+          {
+            "label": "0x Gross (Frictionless)",
+            "slippage_bps_one_way": 0.0,
+            "cost_multiplier": 0.0,
+            "n_trades": 161,
+            "gross_mean_trade_return_pct": -0.3579,
+            "estimated_roundtrip_cost_pct": 0.0,
+            "net_mean_trade_return_pct": -0.3579,
+            "net_cumulative_return_pct": -49.89,
+            "benchmark_buy_hold_pct": 3.91,
+            "net_sharpe_approx": -0.68,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "1.0x Statutory NSE + 5 bps Slippage",
+            "slippage_bps_one_way": 5.0,
+            "cost_multiplier": 1.0,
+            "n_trades": 161,
+            "gross_mean_trade_return_pct": -0.3579,
+            "estimated_roundtrip_cost_pct": 0.4177,
+            "net_mean_trade_return_pct": -0.7756,
+            "net_cumulative_return_pct": -74.53,
+            "benchmark_buy_hold_pct": 3.91,
+            "net_sharpe_approx": -1.47,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "1.5x Statutory NSE + 10 bps Slippage",
+            "slippage_bps_one_way": 10.0,
+            "cost_multiplier": 1.5,
+            "n_trades": 161,
+            "gross_mean_trade_return_pct": -0.3579,
+            "estimated_roundtrip_cost_pct": 0.6761,
+            "net_mean_trade_return_pct": -1.034,
+            "net_cumulative_return_pct": -83.27,
+            "benchmark_buy_hold_pct": 3.91,
+            "net_sharpe_approx": -1.96,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "2.0x Stress Impact + 20 bps Slippage",
+            "slippage_bps_one_way": 20.0,
+            "cost_multiplier": 2.0,
+            "n_trades": 161,
+            "gross_mean_trade_return_pct": -0.3579,
+            "estimated_roundtrip_cost_pct": 1.0332,
+            "net_mean_trade_return_pct": -1.3911,
+            "net_cumulative_return_pct": -90.65,
+            "benchmark_buy_hold_pct": 3.91,
+            "net_sharpe_approx": -2.65,
+            "positive_net_expectancy": false
+          }
+        ],
+        "verdict_note": "Signal does not overcome realistic NSE statutory charges + 5 bps slippage."
+      },
+      "placebo_test": {
+        "permutations": 80,
+        "seed": 42,
+        "observed_roc_auc": 0.459,
+        "observed_signal_spread_pct": -0.166,
+        "null_auc_mean": 0.4973,
+        "null_auc_p95": 0.5301,
+        "null_spread_mean_pct": 0.0458,
+        "null_spread_p95_pct": 0.2812,
+        "empirical_auc_p_value": 0.9877,
+        "empirical_spread_p_value": 0.8642,
+        "rejected_null_at_alpha": false
+      },
+      "reproducibility": {
+        "git_commit_hash": "unavailable",
+        "random_seed": 42,
+        "feature_version": "quant-features-v2.0",
+        "feature_catalog_hash": "b93f7aa1d7e65f2d",
+        "python_version": "3.12.10",
+        "code_modules_audited": [
+          "index_ret_20",
+          "relative_strength_20",
+          "ret_20",
+          "rolling_beta_60"
+        ]
+      },
+      "limitations": [
+        "Universe survivorship caveat: active large-cap NSE feeds omit delisted/merged historical constituents.",
+        "Overlapping 5-bar return autocorrelation mitigated via Newey-West HAC, block bootstrap, and purge gap=6."
+      ],
+      "honest_conclusion": "FALSIFIED (Nifty-50 (^NSEI) Relative Strength Persistence): Disproved under out-of-sample scrutiny \u2014 Failed out-of-sample baseline Log Loss (0.7065 vs baseline 0.6972; beat baseline in 1/5 folds). | Failed block-permutation placebo null test (AUC p=0.9877, spread p=0.8642 >= 0.05). | Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.",
+      "created_at_utc": "2026-12-09T05:55:36.973024Z"
+    },
+    {
+      "report_id": "FLS_20261209_112536_553311",
+      "hypothesis": {
+        "hypothesis_id": "HYP_FALSIFY_06_VOLUME_SURGE_BREAKOUT",
+        "title": "Institutional Volume Surge (+1.5 SD) Continuation",
+        "category": "volume_breakout",
+        "spec": {
+          "research_question": "Do abnormal positive volume surges (volume_z_20 > 1.5 with ret_1 > 0) sustain positive 5-bar returns after costs?",
+          "null_hypothesis": "Volume breakout signals fail out of sample or suffer instant mean reversion net of brokerage/STT.",
+          "alternative_hypothesis": "Volume-confirmed breakouts outperform random permutations and baseline across purged folds.",
+          "dataset_definition": "RELIANCE.NS, TCS.NS, HDFCBANK.NS, INFY.NS, ICICIBANK.NS",
+          "measurement_period": "2021-12-10..2026-12-09",
+          "feature_definitions": [
+            "volume_z_20",
+            "ret_1",
+            "ret_5",
+            "atr_14"
+          ],
+          "statistical_method": "Bootstrap CI + Permutation Placebo + Fee Sensitivity",
+          "alpha": 0.05
+        },
+        "feature_names": [
+          "volume_z_20",
+          "ret_1",
+          "ret_5",
+          "atr_14"
+        ],
+        "signal_conditions": [
+          {
+            "feature": "volume_z_20",
+            "operator": ">",
+            "threshold": 1.5,
+            "description": "Daily volume exceeds 20d mean by > 1.5 std dev."
+          },
+          {
+            "feature": "ret_1",
+            "operator": ">",
+            "threshold": 0.0,
+            "description": "Positive closing candle confirmation."
+          }
+        ],
+        "horizon_bars": 5,
+        "direction": "LONG",
+        "model_family": "logistic_regression",
+        "holding_threshold_prob": 0.5,
+        "requires_benchmark": false,
+        "is_custom": false
+      },
+      "data_source_type": "OBSERVED_MARKET_DATA",
+      "dataset_version": "FALSIFY_5SYM_2021-12-10_2026-12-09",
+      "dataset_checksum_sha256": "68a1e2dc9491|ce734bea28a3|031ffbc9c9fa|964ceb892671|d025295e0444",
+      "universe_symbols": [
+        "HDFCBANK.NS",
+        "ICICIBANK.NS",
+        "INFY.NS",
+        "RELIANCE.NS",
+        "TCS.NS"
+      ],
+      "date_range": "2021-12-10..2026-12-09",
+      "total_aligned_rows": 6084,
+      "verdict": "INCONCLUSIVE",
+      "falsification_reasons": [
+        "Failed out-of-sample baseline Log Loss (0.7091 vs baseline 0.6981; beat baseline in 2/5 folds)."
+      ],
+      "supporting_signals": [
+        "Survived 80 block permutations (AUC p=0.7654, spread p=0.0247).",
+        "Net expectancy +0.015%/trade after 1.0x statutory charges + 5 bps slippage (51 trades)."
+      ],
+      "bias_findings": [
+        {
+          "check_name": "prefix_truncation_causality",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Prefix-truncation invariance passed across 4 column(s).",
+          "evidence": {
+            "violations": [],
+            "cutoffs_checked": [
+              0.45,
+              0.72
+            ],
+            "all_violations_count": 0
+          }
+        },
+        {
+          "check_name": "future_target_leakage_probe",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "No implausible feature-to-future correlation detected (max |r| = 0.0536 < 0.65).",
+          "evidence": {
+            "max_abs_corr": 0.0536,
+            "suspects": {}
+          }
+        },
+        {
+          "check_name": "feature_distribution_shift_psi",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Feature distributions stable across split halves (max PSI = 0.2019 <= 0.25).",
+          "evidence": {
+            "max_psi": 0.2019,
+            "shifted_features": {}
+          }
+        },
+        {
+          "check_name": "survivorship_universe_bias",
+          "severity": "MEDIUM",
+          "detected": true,
+          "detail": "Tested universe (5 active ticker(s)) omits delisted/merged NSE constituents (['HDFC.NS', 'MINDTREE.NS']) in 2021-12-10..2026-12-09; multi-year equity tests retain surviving-constituent selection bias.",
+          "evidence": {
+            "universe_count": 5,
+            "delisted_or_merged_in_window": [
+              "HDFC.NS",
+              "MINDTREE.NS"
+            ],
+            "late_listings_in_window": []
+          }
+        },
+        {
+          "check_name": "ohlcv_quality_and_corporate_jumps",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Audited OHLCV artifacts: invalid_bars=0, duplicates=0, unexplained_>20pct_jumps=0.",
+          "evidence": {
+            "invalid_ohlc_count": 0,
+            "duplicate_timestamp_count": 0,
+            "outlier_jump_count": 0
+          }
+        },
+        {
+          "check_name": "in_sample_overfitting_collapse",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Train-to-OOS generalization gap controlled (0.5271 -> 0.4848, gap=+0.0423).",
+          "evidence": {
+            "train_roc_auc": 0.5271,
+            "oos_roc_auc": 0.4848,
+            "gap": 0.0423
+          }
+        },
+        {
+          "check_name": "effective_sample_power",
+          "severity": "INFO",
+          "detected": false,
+          "detail": "Sample power adequate: 51 signals across ~352 effective non-overlapping 5-bar windows.",
+          "evidence": {
+            "n_oos_rows": 1760,
+            "effective_independent_windows": 352,
+            "signal_trades": 51
+          }
+        }
+      ],
+      "critical_leakage_detected": false,
+      "statistical_summary": {
+        "raw_p_value": 0.000109,
+        "conditional_welch_p": 1.0,
+        "hedges_g": 0.0,
+        "bootstrap_95_ci": [
+          -0.003873,
+          0.005008
+        ],
+        "hac_ols_r2": 0.0,
+        "signal_trigger_count": 259,
+        "oos_folds_beating_net": 2,
+        "bh_fdr_adjusted_p": 0.000654,
+        "bh_fdr_significant": true
+      },
+      "baseline_comparison": {
+        "candidate_roc_auc": 0.4848,
+        "baseline_roc_auc": 0.5,
+        "candidate_log_loss": 0.7091,
+        "baseline_log_loss": 0.6981,
+        "candidate_brier": 0.2578,
+        "baseline_brier": 0.2525,
+        "oos_eval_rows": 1760
+      },
+      "walk_forward_folds": [
+        {
+          "fold_index": 1,
+          "train_start": "2021-12-29",
+          "train_end": "2024-01-18",
+          "test_start": "2024-05-09",
+          "test_end": "2024-08-21",
+          "purge_gap_bars": 6,
+          "n_train": 2549,
+          "n_test": 352,
+          "candidate_roc_auc": 0.515,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6857,
+          "baseline_log_loss": 0.6784,
+          "candidate_brier": 0.2463,
+          "baseline_brier": 0.2426,
+          "signal_trades": 10,
+          "mean_gross_return_pct": -0.113,
+          "mean_net_return_after_cost_pct": -0.5312,
+          "buy_hold_return_pct": 14.01,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 2,
+          "train_start": "2021-12-29",
+          "train_end": "2024-08-20",
+          "test_start": "2024-12-03",
+          "test_end": "2025-03-12",
+          "purge_gap_bars": 6,
+          "n_train": 3253,
+          "n_test": 352,
+          "candidate_roc_auc": 0.5728,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6952,
+          "baseline_log_loss": 0.7117,
+          "candidate_brier": 0.251,
+          "baseline_brier": 0.2592,
+          "signal_trades": 8,
+          "mean_gross_return_pct": -2.0611,
+          "mean_net_return_after_cost_pct": -2.4756,
+          "buy_hold_return_pct": -10.3,
+          "beat_baseline_log_loss": true,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 3,
+          "train_start": "2021-12-29",
+          "train_end": "2025-03-11",
+          "test_start": "2025-06-27",
+          "test_end": "2025-10-08",
+          "purge_gap_bars": 6,
+          "n_train": 3957,
+          "n_test": 352,
+          "candidate_roc_auc": 0.5816,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.764,
+          "baseline_log_loss": 0.7027,
+          "candidate_brier": 0.2845,
+          "baseline_brier": 0.2548,
+          "signal_trades": 7,
+          "mean_gross_return_pct": 0.1966,
+          "mean_net_return_after_cost_pct": -0.222,
+          "buy_hold_return_pct": -8.13,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": false
+        },
+        {
+          "fold_index": 4,
+          "train_start": "2021-12-29",
+          "train_end": "2025-10-07",
+          "test_start": "2026-01-19",
+          "test_end": "2026-05-07",
+          "purge_gap_bars": 6,
+          "n_train": 4661,
+          "n_test": 352,
+          "candidate_roc_auc": 0.4878,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.6997,
+          "baseline_log_loss": 0.7046,
+          "candidate_brier": 0.2533,
+          "baseline_brier": 0.2557,
+          "signal_trades": 9,
+          "mean_gross_return_pct": 1.1345,
+          "mean_net_return_after_cost_pct": 0.7138,
+          "buy_hold_return_pct": -14.2,
+          "beat_baseline_log_loss": true,
+          "beat_zero_after_costs": true
+        },
+        {
+          "fold_index": 5,
+          "train_start": "2021-12-29",
+          "train_end": "2026-05-05",
+          "test_start": "2026-08-17",
+          "test_end": "2026-11-30",
+          "purge_gap_bars": 6,
+          "n_train": 5365,
+          "n_test": 352,
+          "candidate_roc_auc": 0.4675,
+          "baseline_roc_auc": 0.5,
+          "candidate_log_loss": 0.7011,
+          "baseline_log_loss": 0.6926,
+          "candidate_brier": 0.2539,
+          "baseline_brier": 0.2497,
+          "signal_trades": 17,
+          "mean_gross_return_pct": 1.6587,
+          "mean_net_return_after_cost_pct": 1.2368,
+          "buy_hold_return_pct": 12.8,
+          "beat_baseline_log_loss": false,
+          "beat_zero_after_costs": true
+        }
+      ],
+      "cost_sensitivity": {
+        "passed_baseline_friction": true,
+        "passed_stress_friction": false,
+        "break_even_cost_erosion_pct": 0.4194,
+        "tiers": [
+          {
+            "label": "0x Gross (Frictionless)",
+            "slippage_bps_one_way": 0.0,
+            "cost_multiplier": 0.0,
+            "n_trades": 51,
+            "gross_mean_trade_return_pct": 0.4346,
+            "estimated_roundtrip_cost_pct": 0.0,
+            "net_mean_trade_return_pct": 0.4346,
+            "net_cumulative_return_pct": 19.28,
+            "benchmark_buy_hold_pct": 3.93,
+            "net_sharpe_approx": 0.72,
+            "positive_net_expectancy": true
+          },
+          {
+            "label": "1.0x Statutory NSE + 5 bps Slippage",
+            "slippage_bps_one_way": 5.0,
+            "cost_multiplier": 1.0,
+            "n_trades": 51,
+            "gross_mean_trade_return_pct": 0.4346,
+            "estimated_roundtrip_cost_pct": 0.4194,
+            "net_mean_trade_return_pct": 0.0153,
+            "net_cumulative_return_pct": -3.66,
+            "benchmark_buy_hold_pct": 3.93,
+            "net_sharpe_approx": 0.03,
+            "positive_net_expectancy": true
+          },
+          {
+            "label": "1.5x Statutory NSE + 10 bps Slippage",
+            "slippage_bps_one_way": 10.0,
+            "cost_multiplier": 1.5,
+            "n_trades": 51,
+            "gross_mean_trade_return_pct": 0.4346,
+            "estimated_roundtrip_cost_pct": 0.6789,
+            "net_mean_trade_return_pct": -0.2443,
+            "net_cumulative_return_pct": -15.62,
+            "benchmark_buy_hold_pct": 3.93,
+            "net_sharpe_approx": -0.41,
+            "positive_net_expectancy": false
+          },
+          {
+            "label": "2.0x Stress Impact + 20 bps Slippage",
+            "slippage_bps_one_way": 20.0,
+            "cost_multiplier": 2.0,
+            "n_trades": 51,
+            "gross_mean_trade_return_pct": 0.4346,
+            "estimated_roundtrip_cost_pct": 1.038,
+            "net_mean_trade_return_pct": -0.6034,
+            "net_cumulative_return_pct": -29.8,
+            "benchmark_buy_hold_pct": 3.93,
+            "net_sharpe_approx": -1.01,
+            "positive_net_expectancy": false
+          }
+        ],
+        "verdict_note": "Net expectancy stays positive after statutory charges + 5 bps slippage."
+      },
+      "placebo_test": {
+        "permutations": 80,
+        "seed": 42,
+        "observed_roc_auc": 0.4848,
+        "observed_signal_spread_pct": 0.8605,
+        "null_auc_mean": 0.497,
+        "null_auc_p95": 0.5234,
+        "null_spread_mean_pct": 0.0284,
+        "null_spread_p95_pct": 0.6389,
+        "empirical_auc_p_value": 0.7654,
+        "empirical_spread_p_value": 0.0247,
+        "rejected_null_at_alpha": true
+      },
+      "reproducibility": {
+        "git_commit_hash": "unavailable",
+        "random_seed": 42,
+        "feature_version": "quant-features-v2.0",
+        "feature_catalog_hash": "b93f7aa1d7e65f2d",
+        "python_version": "3.12.10",
+        "code_modules_audited": [
+          "atr_14",
+          "ret_1",
+          "ret_5",
+          "volume_z_20"
+        ]
+      },
+      "limitations": [
+        "Universe survivorship caveat: active large-cap NSE feeds omit delisted/merged historical constituents.",
+        "Overlapping 5-bar return autocorrelation mitigated via Newey-West HAC, block bootstrap, and purge gap=6."
+      ],
+      "honest_conclusion": "INCONCLUSIVE (Institutional Volume Surge (+1.5 SD) Continuation): Cannot confirm genuine edge \u2014 Failed out-of-sample baseline Log Loss (0.7091 vs baseline 0.6981; beat baseline in 2/5 folds).",
+      "created_at_utc": "2026-12-09T05:55:37.995162Z"
+    }
+  ],
+  "honest_executive_summary": "Evaluated 6 quantitative hypotheses over 2021-12-10..2026-12-09 (OBSERVED_MARKET_DATA): 5 FALSIFIED, 1 INCONCLUSIVE, 0 SURVIVED_PROVISIONAL (multiple-testing FDR significant: 2/6, critical leakage flags: 0).",
+  "epistemic_notice": "APEXQUANT FALSIFY prioritizes disproof over confirmation. Passing OOS checks yields PROVISIONAL survival only \u2014 never guaranteed live alpha; synthetic runs validate pipeline behavior and never represent market evidence.",
+  "markdown_report": "# APEXQUANT FALSIFY \u2014 Autonomous Research & Falsification Report (`FLSBATCH_20261209_112521_e9d29b`)\n\n**Data Source Epistemic Type:** `OBSERVED_MARKET_DATA`  \n**Universe:** `RELIANCE.NS, TCS.NS, HDFCBANK.NS, INFY.NS, ICICIBANK.NS`  \n**Sample Window:** `2021-12-10..2026-12-09`  \n**Random Seed:** `42`  \n**Generated (UTC):** `2026-12-09T05:55:37.996210+00:00`\n\n> **Epistemic Standard:** APEXQUANT FALSIFY prioritizes disproof over confirmation. Passing OOS checks yields PROVISIONAL survival only \u2014 never guaranteed live alpha; synthetic runs validate pipeline behavior and never represent market evidence.\n\n---\n\n## 1. Executive Summary\n\nEvaluated 6 quantitative hypotheses over 2021-12-10..2026-12-09 (OBSERVED_MARKET_DATA): 5 FALSIFIED, 1 INCONCLUSIVE, 0 SURVIVED_PROVISIONAL (multiple-testing FDR significant: 2/6, critical leakage flags: 0).\n\n- **Hypotheses Generated:** `6`\n- **FALSIFIED:** `5`\n- **INCONCLUSIVE:** `1`\n- **SURVIVED PROVISIONAL:** `0`\n- **REJECTED (Invalid/Unavailable Data):** `0`\n- **Critical Leakage Alerts:** `0`\n- **Multiple-Testing BH FDR Significant (`alpha = 0.05`):** `2/6`\n\n---\n\n## 2. Hypothesis-by-Hypothesis Verdict Matrix\n\n| ID | Category | Verdict | OOS ROC-AUC | Model Log Loss | Baseline Log Loss | Placebo $p$ | BH FDR Adj $p$ | Net Trade Return (1x+5bps) |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: | ---: |\n| `HYP_FALSIFY_01_MOMENTUM_20D` | `momentum` | **FALSIFIED** | 0.4271 | 0.7115 | 0.6972 | 0.3210 | 0.2873 | -0.5949% |\n| `HYP_FALSIFY_02_RSI_MEAN_REVERSION` | `mean_reversion` | **FALSIFIED** | 0.4516 | 0.7159 | 0.6998 | 0.4444 | 0.0123 | -0.4358% |\n| `HYP_FALSIFY_03_LOW_VOL_ANOMALY` | `volatility_clustering` | **FALSIFIED** | 0.4523 | 0.7119 | 0.6987 | 0.9136 | 0.2850 | -0.6818% |\n| `HYP_FALSIFY_04_AMIHUD_ILLIQUIDITY` | `liquidity_illiquidity` | **FALSIFIED** | 0.4489 | 0.7100 | 0.6987 | 0.3333 | 0.2873 | -0.7810% |\n| `HYP_FALSIFY_05_NIFTY_REL_STRENGTH` | `relative_strength_beta` | **FALSIFIED** | 0.4590 | 0.7065 | 0.6972 | 0.8642 | 0.2850 | -0.7756% |\n| `HYP_FALSIFY_06_VOLUME_SURGE_BREAKOUT` | `volume_breakout` | **INCONCLUSIVE** | 0.4848 | 0.7091 | 0.6981 | 0.0247 | 0.0007 | +0.0153% |\n\n---\n\n## 3. Detailed Hypothesis Audits, Walk-Forward Folds & Cost Sensitivity\n\n### HYP_FALSIFY_01_MOMENTUM_20D: 20-Day Cross-Time Momentum Continuation \u2014 `FALSIFIED`\n- **Research Question:** Does positive 20-day price momentum predict 5-bar positive returns in [RELIANCE.NS, TCS.NS, HDFCBANK.NS, INFY.NS, ICICIBANK.NS] beyond MajorityClassBaseline and net of NSE costs?\n- **Null Hypothesis ($H_0$):** 20-day momentum carries zero out-of-sample predictive lift or fails net of statutory NSE charges.\n- **Dataset & Checksum:** `FALSIFY_5SYM_2021-12-10_2026-12-09` (`68a1e2dc9491|ce734bea28a3|031ffbc9c9fa|964ceb892671|d025295e0444`, `n = 6049` aligned rows)\n- **Conclusion:** FALSIFIED (20-Day Cross-Time Momentum Continuation): Disproved under out-of-sample scrutiny \u2014 Failed out-of-sample baseline Log Loss (0.7115 vs baseline 0.6972; beat baseline in 1/5 folds). | Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.3210 >= 0.05). | Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.\n\n**Falsification / Disproof Grounds:**\n- Failed out-of-sample baseline Log Loss (0.7115 vs baseline 0.6972; beat baseline in 1/5 folds).\n- Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.3210 >= 0.05).\n- Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.\n\n**Bias, Drift & Survivorship Audits Triggered:**\n- `[MEDIUM] survivorship_universe_bias`: Tested universe (5 active ticker(s)) omits delisted/merged NSE constituents (['HDFC.NS', 'MINDTREE.NS']) in 2021-12-10..2026-12-09; multi-year equity tests retain surviving-constituent selection bias.\n- `[HIGH] in_sample_overfitting_collapse`: Overfitting gap detected: train ROC-AUC=0.5179 collapses to OOS=0.4271 (gap=+0.0908).\n\n**Purged Expanding Walk-Forward OOS Folds:**\n\n| Fold | Train Period | Test Period | Purge | OOS AUC | Model LL | Base LL | Net Return (1x+5bps) | Trades |\n| :---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |\n| 1 | `2022-01-07..2024-01-25` | `2024-05-15..2024-08-26` | 6b | 0.5232 | 0.6914 | 0.6786 | +0.0091% | 46 |\n| 2 | `2022-01-07..2024-08-23` | `2024-12-06..2025-03-17` | 6b | 0.4431 | 0.6978 | 0.7097 | -1.4496% | 22 |\n| 3 | `2022-01-07..2025-03-13` | `2025-07-01..2025-10-09` | 6b | 0.4681 | 0.7333 | 0.7017 | -1.1832% | 26 |\n| 4 | `2022-01-07..2025-10-08` | `2026-01-21..2026-05-07` | 6b | 0.4501 | 0.7367 | 0.7048 | -2.9650% | 18 |\n| 5 | `2022-01-07..2026-05-06` | `2026-08-18..2026-11-30` | 6b | 0.4764 | 0.6982 | 0.6925 | +0.7676% | 30 |\n\n**NSE Transaction Cost & Slippage Erosion:**\n\n| Cost Tier | Trades | Gross Mean/Trade | Roundtrip Drag | Net Mean/Trade | Net Cum Return | B&H Bench |\n| :--- | ---: | ---: | ---: | ---: | ---: | ---: |\n| 0x Gross (Frictionless) | 138 | -0.1768% | 0.0000% | -0.1768% | -28.57% | +3.91% |\n| 1.0x Statutory NSE + 5 bps Slippage | 138 | -0.1768% | 0.4181% | -0.5949% | -59.99% | +3.91% |\n| 1.5x Statutory NSE + 10 bps Slippage | 138 | -0.1768% | 0.6766% | -0.8535% | -72.08% | +3.91% |\n| 2.0x Stress Impact + 20 bps Slippage | 138 | -0.1768% | 1.0342% | -1.2110% | -83.04% | +3.91% |\n\n*Reproducibility:* `git=unavailable`, `seed=42`, `features=quant-features-v2.0`, `catalog_hash=b93f7aa1d7e65f2d`, `python=3.12.10`\n\n### HYP_FALSIFY_02_RSI_MEAN_REVERSION: Short-Horizon Oversold RSI(14) Mean Reversion \u2014 `FALSIFIED`\n- **Research Question:** Do oversold pullbacks (RSI-14 < 38) rebound over the next 5-bar horizon after NSE brokerage, STT, stamp & slippage?\n- **Null Hypothesis ($H_0$):** Oversold RSI-14 pullbacks show no genuine OOS rebound edge above base rate after transaction friction.\n- **Dataset & Checksum:** `FALSIFY_5SYM_2021-12-10_2026-12-09` (`68a1e2dc9491|ce734bea28a3|031ffbc9c9fa|964ceb892671|d025295e0444`, `n = 6124` aligned rows)\n- **Conclusion:** FALSIFIED (Short-Horizon Oversold RSI(14) Mean Reversion): Disproved under out-of-sample scrutiny \u2014 Failed out-of-sample baseline Log Loss (0.7159 vs baseline 0.6998; beat baseline in 1/5 folds). | Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.4444 >= 0.05). | Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.\n\n**Falsification / Disproof Grounds:**\n- Failed out-of-sample baseline Log Loss (0.7159 vs baseline 0.6998; beat baseline in 1/5 folds).\n- Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.4444 >= 0.05).\n- Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.\n\n**Bias, Drift & Survivorship Audits Triggered:**\n- `[MEDIUM] survivorship_universe_bias`: Tested universe (5 active ticker(s)) omits delisted/merged NSE constituents (['HDFC.NS', 'MINDTREE.NS']) in 2021-12-10..2026-12-09; multi-year equity tests retain surviving-constituent selection bias.\n\n**Purged Expanding Walk-Forward OOS Folds:**\n\n| Fold | Train Period | Test Period | Purge | OOS AUC | Model LL | Base LL | Net Return (1x+5bps) | Trades |\n| :---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |\n| 1 | `2021-12-17..2024-01-12` | `2024-05-03..2024-08-16` | 6b | 0.5019 | 0.6891 | 0.6787 | +0.9644% | 8 |\n| 2 | `2021-12-17..2024-08-13` | `2024-11-28..2025-03-07` | 6b | 0.4758 | 0.7001 | 0.7102 | -0.9136% | 23 |\n| 3 | `2021-12-17..2025-03-06` | `2025-06-24..2025-10-06` | 6b | 0.6437 | 0.7678 | 0.7050 | -0.0906% | 24 |\n| 4 | `2021-12-17..2025-10-03` | `2026-01-16..2026-05-06` | 6b | 0.4980 | 0.7188 | 0.7062 | -1.3640% | 39 |\n| 5 | `2021-12-17..2026-05-05` | `2026-08-17..2026-12-01` | 6b | 0.4312 | 0.7039 | 0.6923 | +1.1927% | 19 |\n\n**NSE Transaction Cost & Slippage Erosion:**\n\n| Cost Tier | Trades | Gross Mean/Trade | Roundtrip Drag | Net Mean/Trade | Net Cum Return | B&H Bench |\n| :--- | ---: | ---: | ---: | ---: | ---: | ---: |\n| 0x Gross (Frictionless) | 112 | -0.0176% | 0.0000% | -0.0176% | -8.91% | +1.18% |\n| 1.0x Statutory NSE + 5 bps Slippage | 112 | -0.0176% | 0.4182% | -0.4358% | -43.06% | +1.18% |\n| 1.5x Statutory NSE + 10 bps Slippage | 112 | -0.0176% | 0.6770% | -0.6946% | -57.46% | +1.18% |\n| 2.0x Stress Impact + 20 bps Slippage | 112 | -0.0176% | 1.0348% | -1.0524% | -71.61% | +1.18% |\n\n*Reproducibility:* `git=unavailable`, `seed=42`, `features=quant-features-v2.0`, `catalog_hash=b93f7aa1d7e65f2d`, `python=3.12.10`\n\n### HYP_FALSIFY_03_LOW_VOL_ANOMALY: Low-Volatility Defensive Risk-Adjusted Outperformance \u2014 `FALSIFIED`\n- **Research Question:** Does lower causal realized & Garman-Klass volatility predict superior 5-bar directional stability vs high-volatility regimes?\n- **Null Hypothesis ($H_0$):** Volatility conditioning adds zero OOS classification skill or positive net-of-cost return vs baseline.\n- **Dataset & Checksum:** `FALSIFY_5SYM_2021-12-10_2026-12-09` (`68a1e2dc9491|ce734bea28a3|031ffbc9c9fa|964ceb892671|d025295e0444`, `n = 6099` aligned rows)\n- **Conclusion:** FALSIFIED (Low-Volatility Defensive Risk-Adjusted Outperformance): Disproved under out-of-sample scrutiny \u2014 Failed out-of-sample baseline Log Loss (0.7119 vs baseline 0.6987; beat baseline in 1/5 folds). | Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.9136 >= 0.05). | Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.\n\n**Falsification / Disproof Grounds:**\n- Failed out-of-sample baseline Log Loss (0.7119 vs baseline 0.6987; beat baseline in 1/5 folds).\n- Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.9136 >= 0.05).\n- Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.\n\n**Bias, Drift & Survivorship Audits Triggered:**\n- `[MEDIUM] survivorship_universe_bias`: Tested universe (5 active ticker(s)) omits delisted/merged NSE constituents (['HDFC.NS', 'MINDTREE.NS']) in 2021-12-10..2026-12-09; multi-year equity tests retain surviving-constituent selection bias.\n- `[HIGH] in_sample_overfitting_collapse`: Overfitting gap detected: train ROC-AUC=0.5497 collapses to OOS=0.4523 (gap=+0.0974).\n\n**Purged Expanding Walk-Forward OOS Folds:**\n\n| Fold | Train Period | Test Period | Purge | OOS AUC | Model LL | Base LL | Net Return (1x+5bps) | Trades |\n| :---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |\n| 1 | `2021-12-24..2024-01-16` | `2024-05-07..2024-08-20` | 6b | 0.3584 | 0.6888 | 0.6780 | +1.6741% | 13 |\n| 2 | `2021-12-24..2024-08-19` | `2024-12-02..2025-03-11` | 6b | 0.5162 | 0.6970 | 0.7119 | -1.6810% | 16 |\n| 3 | `2021-12-24..2025-03-10` | `2025-06-26..2025-10-07` | 6b | 0.4806 | 0.7607 | 0.7039 | -0.8846% | 51 |\n| 4 | `2021-12-24..2025-10-06` | `2026-01-19..2026-05-06` | 6b | 0.4753 | 0.7153 | 0.7052 | -1.8634% | 3 |\n| 5 | `2021-12-24..2026-05-05` | `2026-08-17..2026-12-01` | 6b | 0.4794 | 0.6976 | 0.6925 | -0.8065% | 6 |\n\n**NSE Transaction Cost & Slippage Erosion:**\n\n| Cost Tier | Trades | Gross Mean/Trade | Roundtrip Drag | Net Mean/Trade | Net Cum Return | B&H Bench |\n| :--- | ---: | ---: | ---: | ---: | ---: | ---: |\n| 0x Gross (Frictionless) | 89 | -0.2642% | 0.0000% | -0.2642% | -23.64% | +2.60% |\n| 1.0x Statutory NSE + 5 bps Slippage | 89 | -0.2642% | 0.4176% | -0.6818% | -47.45% | +2.60% |\n| 1.5x Statutory NSE + 10 bps Slippage | 89 | -0.2642% | 0.6760% | -0.9401% | -58.32% | +2.60% |\n| 2.0x Stress Impact + 20 bps Slippage | 89 | -0.2642% | 1.0331% | -1.2973% | -69.78% | +2.60% |\n\n*Reproducibility:* `git=unavailable`, `seed=42`, `features=quant-features-v2.0`, `catalog_hash=b93f7aa1d7e65f2d`, `python=3.12.10`\n\n### HYP_FALSIFY_04_AMIHUD_ILLIQUIDITY: Amihud Rupee Illiquidity Rebound Hypothesis \u2014 `FALSIFIED`\n- **Research Question:** Does elevated causal Amihud illiquidity forecast positive 5-bar compensation in Indian large-cap equities after impact costs?\n- **Null Hypothesis ($H_0$):** Amihud illiquidity offers no genuine compensation net of realistic slippage and statutory fees.\n- **Dataset & Checksum:** `FALSIFY_5SYM_2021-12-10_2026-12-09` (`68a1e2dc9491|ce734bea28a3|031ffbc9c9fa|964ceb892671|d025295e0444`, `n = 6099` aligned rows)\n- **Conclusion:** FALSIFIED (Amihud Rupee Illiquidity Rebound Hypothesis): Disproved under out-of-sample scrutiny \u2014 Failed out-of-sample baseline Log Loss (0.7100 vs baseline 0.6987; beat baseline in 1/5 folds). | Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.3333 >= 0.05). | Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.\n\n**Falsification / Disproof Grounds:**\n- Failed out-of-sample baseline Log Loss (0.7100 vs baseline 0.6987; beat baseline in 1/5 folds).\n- Failed block-permutation placebo null test (AUC p=1.0000, spread p=0.3333 >= 0.05).\n- Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.\n\n**Bias, Drift & Survivorship Audits Triggered:**\n- `[MEDIUM] feature_distribution_shift_psi`: Major non-stationarity (PSI > 0.25) in 1/4 feature(s): {'amihud_illiq_20': 0.4325}\n- `[MEDIUM] survivorship_universe_bias`: Tested universe (5 active ticker(s)) omits delisted/merged NSE constituents (['HDFC.NS', 'MINDTREE.NS']) in 2021-12-10..2026-12-09; multi-year equity tests retain surviving-constituent selection bias.\n\n**Purged Expanding Walk-Forward OOS Folds:**\n\n| Fold | Train Period | Test Period | Purge | OOS AUC | Model LL | Base LL | Net Return (1x+5bps) | Trades |\n| :---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |\n| 1 | `2021-12-24..2024-01-16` | `2024-05-07..2024-08-20` | 6b | 0.4613 | 0.6882 | 0.6780 | -4.0815% | 1 |\n| 2 | `2021-12-24..2024-08-19` | `2024-12-02..2025-03-11` | 6b | 0.5436 | 0.6959 | 0.7119 | -1.6729% | 6 |\n| 3 | `2021-12-24..2025-03-10` | `2025-06-26..2025-10-07` | 6b | 0.5246 | 0.7480 | 0.7039 | -0.1845% | 1 |\n| 4 | `2021-12-24..2025-10-06` | `2026-01-19..2026-05-06` | 6b | 0.4533 | 0.7233 | 0.7052 | -0.3776% | 7 |\n| 5 | `2021-12-24..2026-05-05` | `2026-08-17..2026-12-01` | 6b | 0.5786 | 0.6945 | 0.6925 | -0.6122% | 31 |\n\n**NSE Transaction Cost & Slippage Erosion:**\n\n| Cost Tier | Trades | Gross Mean/Trade | Roundtrip Drag | Net Mean/Trade | Net Cum Return | B&H Bench |\n| :--- | ---: | ---: | ---: | ---: | ---: | ---: |\n| 0x Gross (Frictionless) | 46 | -0.3635% | 0.0000% | -0.3635% | -18.04% | +2.60% |\n| 1.0x Statutory NSE + 5 bps Slippage | 46 | -0.3635% | 0.4175% | -0.7810% | -32.44% | +2.60% |\n| 1.5x Statutory NSE + 10 bps Slippage | 46 | -0.3635% | 0.6757% | -1.0392% | -40.08% | +2.60% |\n| 2.0x Stress Impact + 20 bps Slippage | 46 | -0.3635% | 1.0326% | -1.3961% | -49.26% | +2.60% |\n\n*Reproducibility:* `git=unavailable`, `seed=42`, `features=quant-features-v2.0`, `catalog_hash=b93f7aa1d7e65f2d`, `python=3.12.10`\n\n### HYP_FALSIFY_05_NIFTY_REL_STRENGTH: Nifty-50 (^NSEI) Relative Strength Persistence \u2014 `FALSIFIED`\n- **Research Question:** Do equities exhibiting positive 20-day relative strength vs ^NSEI persist over 5-bar horizons after transaction charges?\n- **Null Hypothesis ($H_0$):** Outperformance vs ^NSEI reverses or disappears out of sample once adjusted for base rate and fees.\n- **Dataset & Checksum:** `FALSIFY_5SYM_2021-12-10_2026-12-09` (`68a1e2dc9491|ce734bea28a3|031ffbc9c9fa|964ceb892671|d025295e0444`, `n = 6049` aligned rows)\n- **Conclusion:** FALSIFIED (Nifty-50 (^NSEI) Relative Strength Persistence): Disproved under out-of-sample scrutiny \u2014 Failed out-of-sample baseline Log Loss (0.7065 vs baseline 0.6972; beat baseline in 1/5 folds). | Failed block-permutation placebo null test (AUC p=0.9877, spread p=0.8642 >= 0.05). | Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.\n\n**Falsification / Disproof Grounds:**\n- Failed out-of-sample baseline Log Loss (0.7065 vs baseline 0.6972; beat baseline in 1/5 folds).\n- Failed block-permutation placebo null test (AUC p=0.9877, spread p=0.8642 >= 0.05).\n- Eroded by realistic NSE costs: Signal does not overcome realistic NSE statutory charges + 5 bps slippage.\n\n**Bias, Drift & Survivorship Audits Triggered:**\n- `[MEDIUM] survivorship_universe_bias`: Tested universe (5 active ticker(s)) omits delisted/merged NSE constituents (['HDFC.NS', 'MINDTREE.NS']) in 2021-12-10..2026-12-09; multi-year equity tests retain surviving-constituent selection bias.\n- `[HIGH] in_sample_overfitting_collapse`: Overfitting gap detected: train ROC-AUC=0.5405 collapses to OOS=0.4590 (gap=+0.0815).\n\n**Purged Expanding Walk-Forward OOS Folds:**\n\n| Fold | Train Period | Test Period | Purge | OOS AUC | Model LL | Base LL | Net Return (1x+5bps) | Trades |\n| :---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |\n| 1 | `2022-01-07..2024-01-25` | `2024-05-15..2024-08-26` | 6b | 0.4678 | 0.6898 | 0.6786 | +0.0885% | 34 |\n| 2 | `2022-01-07..2024-08-23` | `2024-12-06..2025-03-17` | 6b | 0.6697 | 0.6901 | 0.7097 | -1.0132% | 40 |\n| 3 | `2022-01-07..2025-03-13` | `2025-07-01..2025-10-09` | 6b | 0.4935 | 0.7435 | 0.7017 | -1.3712% | 22 |\n| 4 | `2022-01-07..2025-10-08` | `2026-01-21..2026-05-07` | 6b | 0.5559 | 0.7096 | 0.7048 | -2.5382% | 26 |\n| 5 | `2022-01-07..2026-05-06` | `2026-08-18..2026-11-30` | 6b | 0.3766 | 0.6996 | 0.6925 | +0.2675% | 41 |\n\n**NSE Transaction Cost & Slippage Erosion:**\n\n| Cost Tier | Trades | Gross Mean/Trade | Roundtrip Drag | Net Mean/Trade | Net Cum Return | B&H Bench |\n| :--- | ---: | ---: | ---: | ---: | ---: | ---: |\n| 0x Gross (Frictionless) | 161 | -0.3579% | 0.0000% | -0.3579% | -49.89% | +3.91% |\n| 1.0x Statutory NSE + 5 bps Slippage | 161 | -0.3579% | 0.4177% | -0.7756% | -74.53% | +3.91% |\n| 1.5x Statutory NSE + 10 bps Slippage | 161 | -0.3579% | 0.6761% | -1.0340% | -83.27% | +3.91% |\n| 2.0x Stress Impact + 20 bps Slippage | 161 | -0.3579% | 1.0332% | -1.3911% | -90.65% | +3.91% |\n\n*Reproducibility:* `git=unavailable`, `seed=42`, `features=quant-features-v2.0`, `catalog_hash=b93f7aa1d7e65f2d`, `python=3.12.10`\n\n### HYP_FALSIFY_06_VOLUME_SURGE_BREAKOUT: Institutional Volume Surge (+1.5 SD) Continuation \u2014 `INCONCLUSIVE`\n- **Research Question:** Do abnormal positive volume surges (volume_z_20 > 1.5 with ret_1 > 0) sustain positive 5-bar returns after costs?\n- **Null Hypothesis ($H_0$):** Volume breakout signals fail out of sample or suffer instant mean reversion net of brokerage/STT.\n- **Dataset & Checksum:** `FALSIFY_5SYM_2021-12-10_2026-12-09` (`68a1e2dc9491|ce734bea28a3|031ffbc9c9fa|964ceb892671|d025295e0444`, `n = 6084` aligned rows)\n- **Conclusion:** INCONCLUSIVE (Institutional Volume Surge (+1.5 SD) Continuation): Cannot confirm genuine edge \u2014 Failed out-of-sample baseline Log Loss (0.7091 vs baseline 0.6981; beat baseline in 2/5 folds).\n\n**Falsification / Disproof Grounds:**\n- Failed out-of-sample baseline Log Loss (0.7091 vs baseline 0.6981; beat baseline in 2/5 folds).\n\n**Bias, Drift & Survivorship Audits Triggered:**\n- `[MEDIUM] survivorship_universe_bias`: Tested universe (5 active ticker(s)) omits delisted/merged NSE constituents (['HDFC.NS', 'MINDTREE.NS']) in 2021-12-10..2026-12-09; multi-year equity tests retain surviving-constituent selection bias.\n\n**Purged Expanding Walk-Forward OOS Folds:**\n\n| Fold | Train Period | Test Period | Purge | OOS AUC | Model LL | Base LL | Net Return (1x+5bps) | Trades |\n| :---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |\n| 1 | `2021-12-29..2024-01-18` | `2024-05-09..2024-08-21` | 6b | 0.5150 | 0.6857 | 0.6784 | -0.5312% | 10 |\n| 2 | `2021-12-29..2024-08-20` | `2024-12-03..2025-03-12` | 6b | 0.5728 | 0.6952 | 0.7117 | -2.4756% | 8 |\n| 3 | `2021-12-29..2025-03-11` | `2025-06-27..2025-10-08` | 6b | 0.5816 | 0.7640 | 0.7027 | -0.2220% | 7 |\n| 4 | `2021-12-29..2025-10-07` | `2026-01-19..2026-05-07` | 6b | 0.4878 | 0.6997 | 0.7046 | +0.7138% | 9 |\n| 5 | `2021-12-29..2026-05-05` | `2026-08-17..2026-11-30` | 6b | 0.4675 | 0.7011 | 0.6926 | +1.2368% | 17 |\n\n**NSE Transaction Cost & Slippage Erosion:**\n\n| Cost Tier | Trades | Gross Mean/Trade | Roundtrip Drag | Net Mean/Trade | Net Cum Return | B&H Bench |\n| :--- | ---: | ---: | ---: | ---: | ---: | ---: |\n| 0x Gross (Frictionless) | 51 | +0.4346% | 0.0000% | +0.4346% | +19.28% | +3.93% |\n| 1.0x Statutory NSE + 5 bps Slippage | 51 | +0.4346% | 0.4194% | +0.0153% | -3.66% | +3.93% |\n| 1.5x Statutory NSE + 10 bps Slippage | 51 | +0.4346% | 0.6789% | -0.2443% | -15.62% | +3.93% |\n| 2.0x Stress Impact + 20 bps Slippage | 51 | +0.4346% | 1.0380% | -0.6034% | -29.80% | +3.93% |\n\n*Reproducibility:* `git=unavailable`, `seed=42`, `features=quant-features-v2.0`, `catalog_hash=b93f7aa1d7e65f2d`, `python=3.12.10`\n",
+  "created_at_utc": "2026-12-09T05:55:37.996210Z",
+  "leakage_canary_probe": {
+    "canary_passed": true,
+    "leaky_prefix_probe": {
+      "check_name": "prefix_truncation_causality",
+      "severity": "CRITICAL",
+      "detected": true,
+      "detail": "LOOK-AHEAD LEAKAGE DETECTED in target feature(s): ['leaky_future_ret@81: NaN mask shifted when future bars added', 'leaky_global_z@81: max_abs_diff=1.572e+00 > 1.0e-09', 'leaky_future_ret@129: NaN mask shifted when future bars added', 'leaky_global_z@129: max_abs_diff=3.270e-01 > 1.0e-09']",
+      "evidence": {
+        "violations": [
+          "leaky_future_ret@81: NaN mask shifted when future bars added",
+          "leaky_global_z@81: max_abs_diff=1.572e+00 > 1.0e-09",
+          "leaky_future_ret@129: NaN mask shifted when future bars added",
+          "leaky_global_z@129: max_abs_diff=3.270e-01 > 1.0e-09"
+        ],
+        "cutoffs_checked": [
+          0.45,
+          0.72
+        ],
+        "all_violations_count": 4
+      }
+    },
+    "leaky_target_corr_probe": {
+      "check_name": "future_target_leakage_probe",
+      "severity": "CRITICAL",
+      "detected": true,
+      "detail": "DIRECT TARGET LEAKAGE SUSPECTED: implausible feature-future correlation >= 0.65: {'leaky_future_ret~fwd_1d': 1.0}",
+      "evidence": {
+        "max_abs_corr": 1.0,
+        "suspects": {
+          "leaky_future_ret~fwd_1d": 1.0
+        }
+      }
+    },
+    "production_pipeline_clean": true,
+    "production_causality_check": {
+      "check_name": "prefix_truncation_causality",
+      "severity": "INFO",
+      "detected": false,
+      "detail": "Prefix-truncation invariance passed across 6 column(s).",
+      "evidence": {
+        "violations": [],
+        "cutoffs_checked": [
+          0.45,
+          0.72
+        ],
+        "all_violations_count": 0
+      }
+    }
+  }
+}

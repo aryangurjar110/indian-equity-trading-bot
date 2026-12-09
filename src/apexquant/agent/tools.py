@@ -237,6 +237,7 @@ class HypothesisInput(BaseModel):
     model_family: str = Field(default="logistic_regression")
     use_mock: bool = False
     seed: int = 42
+    falsify: bool = False
 
 
 class BacktestInput(BaseModel):
@@ -763,6 +764,49 @@ def build_default_tool_registry(runtime_provider: Optional[Callable[[], Dict[str
             feature_definitions=fcols,
             statistical_method="OLS-HAC + Benjamini-Hochberg FDR + Bayesian Beta-Binomial",
         )
+        if args.falsify:
+            from ..falsify import ApexQuantFalsifyEngine
+
+            use_m = bool(args.use_mock or ctx.get("use_mock"))
+            feng = ApexQuantFalsifyEngine(
+                data_pipeline=svcs["data_pipeline"],
+                stats_engine=svcs["stats_engine"],
+                experiment_tracker=svcs["experiment_tracker"],
+                metadata_store=svcs["metadata_store"],
+            )
+            batch = feng.run_autonomous_batch(
+                symbols=[sym],
+                days=max(160, args.days),
+                horizon_bars=args.horizon_bars,
+                use_mock=use_m,
+                seed=args.seed,
+                n_folds=3,
+                n_permutations=30,
+                max_hypotheses=3,
+                persist=True,
+            )
+            return {
+                "success": True,
+                "data_source_type": batch.data_source_type.value,
+                "summary": batch.honest_executive_summary,
+                "output": {
+                    "batch_id": batch.batch_id,
+                    "falsified_count": batch.falsified_count,
+                    "inconclusive_count": batch.inconclusive_count,
+                    "survived_provisional_count": batch.survived_provisional_count,
+                    "critical_bias_count": batch.critical_bias_count,
+                    "multiple_testing_summary": batch.multiple_testing_summary,
+                    "verdicts": [
+                        {
+                            "id": r.hypothesis.hypothesis_id,
+                            "verdict": r.verdict.value,
+                            "conclusion": r.honest_conclusion,
+                        }
+                        for r in batch.reports
+                    ],
+                },
+            }
+
         res = runner.evaluate(
             spec=spec,
             feat_df=feat_df,

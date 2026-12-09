@@ -4,6 +4,19 @@ All notable engineering, data, statistical, modeling, backtesting, security, and
 
 ---
 
+## [3.1.0-falsify] — APEXQUANT FALSIFY Autonomous Scientific Falsification Engine (`2026-12-09`)
+
+### New Capabilities & Architecture
+- **Autonomous Falsification Package (`src/apexquant/falsify/`)**: Built [`contracts.py`](src/apexquant/falsify/contracts.py), [`generator.py`](src/apexquant/falsify/generator.py) (`HypothesisGenerator` generating 6 diverse causal factor hypotheses + custom hypotheses), [`bias_detector.py`](src/apexquant/falsify/bias_detector.py) (`LeakageAndBiasDetector` verifying prefix-truncation causality, future-target correlation probes, overfitting gaps, PSI drift, survivorship warnings, and statistical sample power), [`engine.py`](src/apexquant/falsify/engine.py) (`ApexQuantFalsifyEngine` running next-bar-open evaluation, block-permutation placebo null tests, purged walk-forward splits with disjoint Platt calibration, cross-hypothesis Benjamini-Hochberg FDR control, 4-tier Indian statutory cost erosion, and `probe_synthetic_leakage_detection()` canaries), and [`reporter.py`](src/apexquant/falsify/reporter.py).
+- **Storage, API, Agent & Workstation Integration**:
+  - Upgraded [`src/apexquant/data/storage/metadata_store.py`](src/apexquant/data/storage/metadata_store.py) to `SCHEMA_VERSION = 3` with persistent `falsify_reports` SQLite/PostgreSQL storage (`save_falsify_report`, `list_falsify_reports`, `get_falsify_report`).
+  - Added `/api/research/falsify/run`, `/api/research/falsify/leakage-probe`, `/api/research/falsify/reports`, and `/api/research/falsify/reports/{batch_id}` to [`indian_equity_agent/web/research_api.py`](indian_equity_agent/web/research_api.py) with `verify_api_access` guards on both POST routes and duplicate-feature column deduplication on custom requests.
+  - Added `falsify: bool = False` routing inside `test_statistical_hypothesis` in [`src/apexquant/agent/tools.py`](src/apexquant/agent/tools.py) while keeping all 16 registered tools intact.
+  - Added **APEXQUANT FALSIFY** controls and persisted dossier browser into Section 4 (`#tab-research`) of [`frontend/workstation.html`](frontend/workstation.html).
+- **Verified Empirical NSE Study ([`FALSIFY_REPORT.md`](FALSIFY_REPORT.md))**: Across `2021-12-10..2026-12-09` real NSE daily panels (`RELIANCE.NS`, `TCS.NS`, `HDFCBANK.NS`, `INFY.NS`, `ICICIBANK.NS`), FALSIFY reported `5 FALSIFIED, 1 INCONCLUSIVE, 0 SURVIVED_PROVISIONAL` (`canary_passed=True`), transparently documenting transaction-cost erosion and OOS Log Loss shortfalls against `MajorityClassBaseline`.
+
+---
+
 ## [3.0.0-audit] — Deep Engineering Audit, Leakage Elimination & Empirical NSE Study (`2026-12-09`)
 
 ### Data & Research Integrity Fixes
