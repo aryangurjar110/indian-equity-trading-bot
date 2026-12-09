@@ -18,12 +18,12 @@ from typing import Any, Dict, List, Optional, Sequence, Union
 import numpy as np
 import pandas as pd
 
-FloatArrayLike = Union[Sequence[float], np.ndarray, pd.Series]
-
 from ..core.research_models import (
     HypothesisSpec,
     StatisticalTestResult,
 )
+
+FloatArrayLike = Union[Sequence[float], np.ndarray, pd.Series]
 
 # ---------------------------------------------------------------------------
 # Special mathematical distribution functions (exact numerical implementations)

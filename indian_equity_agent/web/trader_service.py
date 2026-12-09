@@ -45,6 +45,7 @@ from ..market_data.market_scanner import MarketScanner
 from ..market_data.mock_live_source import MockMarketDataSource
 from ..market_data.yfinance_source import YFinanceSource
 from ..monitoring.exit_manager import ExitManager
+from ..regimes import MarketRegimeEngine
 from ..risk.engine import RiskEngine
 from ..risk.kill_switch import KillSwitch
 from ..strategies.evolution import StrategyEvolutionEngine
@@ -111,7 +112,13 @@ class AutonomousTraderService:
         self.state_file = state_file if state_file is not None else (settings.project_root / "data" / "trader_state.json")
         state_dir = self.state_file.parent
         self.orders_file = state_dir / "execution_orders.json"
+        self.balance_history_file = state_dir / "balance_history.json"
         self.order_history: Deque[Dict[str, Any]] = deque(maxlen=250)
+        self.balance_history: Deque[Dict[str, Any]] = deque(maxlen=180)
+        self._last_balance_snapshot_ts: float = 0.0
+        self._strategy_matrix_cache: Optional[Dict[str, Any]] = None
+        self._strategy_matrix_cache_ts: float = 0.0
+        self.regime_engine = MarketRegimeEngine(random_seed=settings.research.default_random_seed)
         self.evolution_engine = StrategyEvolutionEngine(
             state_file=state_dir / "strategy_evolution.json",
             history_file=state_dir / "trade_journal.json",
@@ -160,6 +167,7 @@ class AutonomousTraderService:
         # Thread-safe ring buffer for web terminal events (last 150 events)
         self.event_logs: Deque[LogEvent] = deque(maxlen=150)
         self._load_order_history()
+        self._load_balance_history()
         self._log("SYSTEM", "Autonomous Trader Service initialized.", "INFO")
 
     @property
@@ -180,8 +188,69 @@ class AutonomousTraderService:
                 for row in items[-250:]:
                     if isinstance(row, dict):
                         self.order_history.append(row)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Could not restore persisted order history: %s", exc)
+
+    def _load_balance_history(self) -> None:
+        if not self.balance_history_file.exists():
+            return
+        try:
+            items = json.loads(self.balance_history_file.read_text(encoding="utf-8"))
+            if isinstance(items, list):
+                for row in items[-180:]:
+                    if isinstance(row, dict):
+                        self.balance_history.append(row)
+        except Exception as exc:
+            logger.debug("Could not restore persisted balance history: %s", exc)
+
+    def record_balance_snapshot(
+        self,
+        *,
+        cash: float,
+        total_equity: float,
+        net_pnl: float,
+        holdings_value: float,
+        mode: str,
+        groww_connected: bool = False,
+        groww_cash: float = 0.0,
+        groww_total: float = 0.0,
+    ) -> None:
+        """Persists genuine observed balance telemetry at bounded intervals (zero synthetic points)."""
+        now_ts = time.time()
+        last = self.balance_history[-1] if self.balance_history else None
+        changed = (
+            last is None
+            or abs(float(last.get("total_equity", 0.0)) - float(total_equity)) >= 0.5
+            or abs(float(last.get("cash", 0.0)) - float(cash)) >= 0.5
+            or abs(float(last.get("groww_total", 0.0)) - float(groww_total)) >= 0.5
+            or last.get("mode") != mode
+        )
+        if not changed and (now_ts - self._last_balance_snapshot_ts < 30.0):
+            return
+        if changed and (now_ts - self._last_balance_snapshot_ts < 8.0) and last is not None:
+            return
+
+        self._last_balance_snapshot_ts = now_ts
+        entry = {
+            "timestamp": IndianMarketCalendar.now_ist().strftime("%H:%M:%S"),
+            "iso_ts": IndianMarketCalendar.now_ist().isoformat(),
+            "mode": mode,
+            "cash": round(float(cash), 2),
+            "total_equity": round(float(total_equity), 2),
+            "holdings_value": round(float(holdings_value), 2),
+            "net_pnl": round(float(net_pnl), 2),
+            "groww_connected": bool(groww_connected),
+            "groww_cash": round(float(groww_cash), 2),
+            "groww_total": round(float(groww_total), 2),
+        }
+        self.balance_history.append(entry)
+        try:
+            self.balance_history_file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.balance_history_file.with_suffix(".tmp")
+            tmp.write_text(json.dumps(list(self.balance_history), indent=2), encoding="utf-8")
+            tmp.replace(self.balance_history_file)
+        except Exception as exc:
+            logger.debug("Balance snapshot persistence notice: %s", exc)
 
     def _record_order_event(
         self,
@@ -318,8 +387,8 @@ class AutonomousTraderService:
                         self.accumulated_stamp_duty = float(data.get("accumulated_stamp_duty", 0.0))
                         self.accumulated_sebi = float(data.get("accumulated_sebi", 0.0))
                         self.cycles_completed = int(data.get("cycles_completed", 0))
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Failed to parse saved timestamps/counters: %s", exc)
             logger.info(f"Loaded persistent trader state: was_running={self.was_running}, watchlist={len(self.watchlist)}")
         except Exception as e:
             logger.warning(f"Could not load persistent trader state: {e}")
@@ -383,6 +452,127 @@ class AutonomousTraderService:
             runtime_minutes=self.runtime_minutes,
             use_mock=self.use_mock_data,
         )
+
+    def _strategy_key_from_label(self, label: str) -> str:
+        low = (label or "").lower()
+        if "vwap" in low:
+            return "vwap_reversion"
+        if "momentum" in low:
+            return "momentum_breakout"
+        if "mean" in low:
+            return "mean_reversion"
+        if "volatility" in low or "squeeze" in low:
+            return "volatility_breakout"
+        return "trend_following"
+
+    def evaluate_autonomous_regime_allocations(
+        self,
+        symbols: Optional[List[str]] = None,
+        force_refresh: bool = False,
+    ) -> Dict[str, Any]:
+        """Computes non-manual autonomous regime detection & per-symbol strategy selection from real market OHLCV."""
+        now_ts = time.time()
+        if not force_refresh and self._strategy_matrix_cache and (now_ts - self._strategy_matrix_cache_ts < 45.0):
+            return self._strategy_matrix_cache
+
+        now_ist = IndianMarketCalendar.now_ist()
+        start_dt = now_ist - timedelta(days=110)
+        target_syms = list(symbols or self.watchlist[:6] or ["RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "INFY.NS", "ICICIBANK.NS"])
+
+        # Benchmark regime estimation from real ^NSEI data (zero synthetic fallback)
+        market_regime_info: Dict[str, Any] = {
+            "benchmark": "^NSEI",
+            "regime": "UNAVAILABLE",
+            "annualized_vol_pct": None,
+            "trend_pct_20d": None,
+            "bars_used": 0,
+        }
+        try:
+            idx_bars = self.data_source.get_historical_bars("^NSEI", start_date=start_dt, end_date=now_ist, interval="1d")
+            if idx_bars and len(idx_bars) >= 25:
+                idx_df = pd.DataFrame([b.model_dump() for b in idx_bars]).set_index("timestamp")
+                reg_list = self.regime_engine.classify_series_chronological(idx_df, symbol="^NSEI")
+                closes = idx_df["close"].astype(float)
+                ret_20 = ((float(closes.iloc[-1]) / float(closes.iloc[-21])) - 1.0) * 100.0 if len(closes) >= 21 else 0.0
+                if reg_list:
+                    last_reg = reg_list[-1]
+                    top_conf = max(last_reg.probabilities.values()) if last_reg.probabilities else 0.0
+                    market_regime_info = {
+                        "benchmark": "^NSEI",
+                        "regime": str(last_reg.regime_label),
+                        "annualized_vol_pct": round(float(last_reg.realized_volatility_ann) * 100.0, 2),
+                        "confidence": round(float(top_conf), 3),
+                        "trend_pct_20d": round(ret_20, 2),
+                        "latest_close": round(float(closes.iloc[-1]), 2),
+                        "bars_used": len(idx_bars),
+                    }
+        except Exception as exc:
+            logger.debug("Benchmark regime computation skipped: %s", exc)
+
+        allocations: List[Dict[str, Any]] = []
+        strategy_counts: Dict[str, int] = {}
+
+        for sym in target_syms:
+            try:
+                bars = self.data_source.get_historical_bars(sym, start_date=start_dt, end_date=now_ist, interval="1d")
+                if not bars or len(bars) < 25:
+                    continue
+                df = pd.DataFrame([b.model_dump() for b in bars]).set_index("timestamp")
+                enriched = extract_features(df)
+                snap = get_latest_feature_snapshot(enriched)
+                strat, label, rationale = self.select_intelligent_strategy(sym, df)
+                sig = strat.generate_signal(sym, enriched)
+                s_key = self._strategy_key_from_label(label)
+                weight = self.evolution_engine.get_strategy_weight(s_key)
+                strategy_counts[label] = strategy_counts.get(label, 0) + 1
+
+                bb_u = float(snap.get("bb_upper", 0.0))
+                bb_l = float(snap.get("bb_lower", 0.0))
+                bb_mid = float(snap.get("ema_20", snap.get("close", 1.0))) or 1.0
+                bb_width = round((bb_u - bb_l) / bb_mid, 4)
+
+                allocations.append(
+                    {
+                        "symbol": _normalize_symbol(sym),
+                        "nse_symbol": sym,
+                        "latest_close": round(float(bars[-1].close), 2),
+                        "selected_strategy": label,
+                        "strategy_key": s_key,
+                        "evolution_weight": weight,
+                        "signal": sig.action,
+                        "signal_confidence": round(float(sig.confidence), 2),
+                        "adx": round(float(snap.get("adx", 0.0)), 1),
+                        "rsi_14": round(float(snap.get("rsi_14", 50.0)), 1),
+                        "vol_surge": round(float(snap.get("vol_surge", 1.0)), 2),
+                        "bb_width": bb_width,
+                        "rationale": rationale,
+                    }
+                )
+            except Exception as exc:
+                logger.debug("Autonomous allocation skipped for %s: %s", sym, exc)
+
+        dominant_strategy = (
+            max(strategy_counts.items(), key=lambda item: item[1])[0]
+            if strategy_counts
+            else (self.current_strategy_label or "Autonomous Regime-Adaptive Intelligence")
+        )
+        if allocations:
+            self.current_strategy_label = dominant_strategy
+
+        payload = {
+            "status": "OK" if (allocations or market_regime_info["bars_used"] > 0) else "FEED_UNAVAILABLE",
+            "timestamp_ist": now_ist.strftime("%Y-%m-%d %H:%M:%S IST"),
+            "strategy_mode": "AUTONOMOUS_REGIME_ADAPTIVE",
+            "manual_selection_disabled": True,
+            "dominant_strategy": dominant_strategy,
+            "market_regime": market_regime_info,
+            "strategy_distribution": strategy_counts,
+            "allocations": allocations,
+            "evolution": self.evolution_engine.get_evolution_summary(),
+        }
+        self._strategy_matrix_cache = payload
+        self._strategy_matrix_cache_ts = now_ts
+        return payload
 
     def select_intelligent_strategy(self, symbol: str, df: pd.DataFrame) -> tuple[Any, str, str]:
         """Dynamically identifies market regime and selects the optimal quantitative strategy."""
@@ -484,7 +674,7 @@ class AutonomousTraderService:
             if not self.watchlist:
                 self.watchlist = list(self.DEFAULT_WATCHLIST)
 
-        if strategy:
+        if strategy and strategy.strip().lower() not in ("auto", "autonomous", "autonomous regime-adaptive intelligence"):
             self.strategy_name = strategy
         else:
             self.strategy_name = "Autonomous Regime-Adaptive Intelligence"
@@ -539,7 +729,7 @@ class AutonomousTraderService:
         dur_text = f"{self.runtime_minutes} mins" if self.runtime_minutes > 0 else "Full Session"
         self._log(
             "SYSTEM",
-            f"🟢 Trading Started | 10 NSE Stocks | Max Loss: ₹{self.max_loss_inr:,.0f} | Profit Goal: ₹{self.target_profit_inr:,.0f} | Duration: {dur_text}",
+            f"🟢 Trading Started | {len(self.watchlist)} NSE Stocks | Max Loss: ₹{self.max_loss_inr:,.0f} | Profit Goal: ₹{self.target_profit_inr:,.0f} | Duration: {dur_text}",
             "SUCCESS",
         )
 
@@ -633,7 +823,7 @@ class AutonomousTraderService:
                 self.current_state = "RUNNING"
 
                 # 4. Sub-Second Whole-Market News & Macro Sentiment Analysis (< 1 sec)
-                news = await asyncio.to_thread(self.market_news.fetch_market_news)
+                news = None if self.use_mock_data else await asyncio.to_thread(self.market_news.fetch_market_news)
                 if news and news.get("top_headlines"):
                     top_h = news["top_headlines"][0]
                     time_desc = f"{news.get('elapsed_ms', 0):.0f}ms" if not news.get("cached") else "< 1ms (live cache)"
@@ -783,8 +973,8 @@ class AutonomousTraderService:
                 quote = (self.mock_source if self.use_mock_data else self.data_source).get_quote(sym)
                 if quote and quote.last_price > 0:
                     current_price = quote.last_price
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Quote lookup skipped for %s: %s", sym, exc)
 
             if current_price <= 0:
                 current_price = pos.current_price
@@ -794,8 +984,8 @@ class AutonomousTraderService:
                     bars = (self.mock_source if self.use_mock_data else self.data_source).get_historical_bars(sym, limit=1)
                     if bars:
                         current_price = bars[-1].close
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Fallback bar close lookup skipped for %s: %s", sym, exc)
 
             if current_price <= 0:
                 current_price = pos.average_entry_price
@@ -985,7 +1175,7 @@ class AutonomousTraderService:
                     key=lambda item: self.evolution_engine.get_strategy_weight(item[0]),
                     reverse=True
                 )
-                for s_key, s_obj, s_name in ranked_strats:
+                for _s_key, s_obj, s_name in ranked_strats:
                     if s_obj == strat:
                         continue
                     alt_signal = s_obj.generate_signal(symbol, df)
@@ -999,7 +1189,6 @@ class AutonomousTraderService:
         else:
             strat = strategy
             strat_label = getattr(strat, "name", "Configured Strategy")
-            rationale = "Strategy assigned by parameter"
             signal = strat.generate_signal(symbol, df)
 
         last_price = bars[-1].close
@@ -1213,7 +1402,6 @@ class AutonomousTraderService:
             clean_name = _normalize_symbol(matched_key)
             exit_p = pos.current_price if pos.current_price > 0 else pos.average_entry_price
             pnl = (exit_p - pos.average_entry_price) * pos.quantity if pos.quantity > 0 else (pos.average_entry_price - exit_p) * abs(pos.quantity)
-            pnl_str = f"+₹{pnl:,.2f}" if pnl >= 0 else f"-₹{abs(pnl):,.2f}"
             if filled.status in (OrderStatus.SUBMITTED, OrderStatus.FILLED):
                 exit_p = pos.current_price if pos.current_price > 0 else pos.average_entry_price
                 qty = abs(pos.quantity)
@@ -1314,6 +1502,7 @@ class AutonomousTraderService:
             "watchlist": self.watchlist,
             "strategy": self.current_strategy_label or self.strategy_name,
             "strategy_mode": self.strategy_name,
+            "manual_strategy_selection": False if self._resolve_forced_strategy() is None else True,
             "scan_interval": self.scan_interval_seconds,
             "broker_type": self.broker_mode,
             "orders_recorded": len(self.order_history),

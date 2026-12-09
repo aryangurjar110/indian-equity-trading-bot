@@ -27,10 +27,10 @@ from indian_equity_agent.risk.rules import (
 def test_supertrend_nan_fix():
     """Verify compute_supertrend never outputs all NaNs even with Wilder's ATR warmup."""
     h = pd.Series([100.0 + i for i in range(35)])
-    l = pd.Series([95.0 + i for i in range(35)])
+    low_s = pd.Series([95.0 + i for i in range(35)])
     c = pd.Series([98.0 + i for i in range(35)])
 
-    st_line, trend = compute_supertrend(h, l, c, period=10, multiplier=3.0)
+    st_line, trend = compute_supertrend(h, low_s, c, period=10, multiplier=3.0)
 
     # Must be 100% finite and non-NaN
     assert not st_line.isna().any(), "Supertrend line must not contain NaNs"

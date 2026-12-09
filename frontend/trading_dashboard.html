@@ -3,34 +3,34 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ApexQuant — Trading Desk &amp; Groww Execution Console</title>
+  <title>ApexQuant Trading Desk — Autonomous NSE Execution &amp; Groww Terminal</title>
   <style>
     :root {
-      --bg: #0b0f17;
-      --surface: #111622;
-      --surface-alt: #161d2d;
-      --surface-deep: #080b11;
-      --border: #1e293b;
-      --border-hi: #2d3d57;
+      --bg: #06090f;
+      --surface: #0b1017;
+      --surface-alt: #101722;
+      --surface-deep: #05080d;
+      --border: #1a2332;
+      --border-hi: #2a374d;
       --text: #e2e8f0;
-      --muted: #8b9bb4;
-      --dim: #5d6d86;
+      --muted: #8494ad;
+      --dim: #54637a;
       --accent: #38bdf8;
       --emerald: #10b981;
-      --emerald-dim: rgba(16, 185, 129, 0.14);
+      --emerald-bg: rgba(16, 185, 129, 0.10);
       --crimson: #ef4444;
-      --crimson-dim: rgba(239, 68, 68, 0.14);
+      --crimson-bg: rgba(239, 68, 68, 0.10);
       --amber: #f59e0b;
-      --amber-dim: rgba(245, 158, 11, 0.14);
+      --amber-bg: rgba(245, 158, 11, 0.10);
       --blue: #3b82f6;
-      --blue-dim: rgba(59, 130, 246, 0.14);
+      --blue-bg: rgba(59, 130, 246, 0.10);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       background: var(--bg);
       color: var(--text);
       font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 13px;
+      font-size: 12.5px;
       line-height: 1.45;
       min-height: 100vh;
       display: flex;
@@ -43,106 +43,112 @@
     }
     a { color: inherit; text-decoration: none; }
     button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
     input, select {
       background: var(--surface-deep);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 7px 10px;
+      border-radius: 3px;
+      padding: 6px 9px;
       font-size: 12px;
       font-family: inherit;
       outline: none;
     }
     input:focus, select:focus { border-color: var(--accent); }
+    .hidden { display: none !important; }
+    .pos { color: var(--emerald); }
+    .neg { color: var(--crimson); }
+    .warn { color: var(--amber); }
 
-    /* Layout & Header */
+    /* Institutional Header Rail */
     .topbar {
       position: sticky;
       top: 0;
       z-index: 40;
-      background: rgba(11, 15, 23, 0.96);
-      backdrop-filter: blur(8px);
+      background: #080c13;
       border-bottom: 1px solid var(--border);
-      padding: 10px 20px;
+      padding: 8px 18px;
     }
-    .container { max-width: 1460px; margin: 0 auto; width: 100%; }
+    .container { max-width: 1520px; margin: 0 auto; width: 100%; }
     .topbar-inner {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
     }
-    .brand-row { display: flex; align-items: center; gap: 12px; }
+    .brand-row { display: flex; align-items: center; gap: 10px; }
     .brand-mark {
-      width: 30px;
-      height: 30px;
-      border-radius: 6px;
+      width: 28px;
+      height: 28px;
+      border-radius: 3px;
       border: 1px solid var(--border-hi);
       background: var(--surface-alt);
       display: grid;
       place-items: center;
       font-weight: 700;
-      font-size: 13px;
+      font-size: 11px;
+      letter-spacing: 0.04em;
       color: var(--accent);
     }
-    .brand-title { font-size: 13px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
-    .brand-sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 8px; margin-top: 1px; }
+    .brand-title { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #f8fafc; }
+    .brand-sub { font-size: 10.5px; color: var(--muted); display: flex; align-items: center; gap: 8px; margin-top: 1px; }
 
-    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .pill {
+    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .tag {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 5px 10px;
-      border-radius: 6px;
-      font-size: 11px;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 3px;
+      font-size: 10.5px;
       font-weight: 600;
+      letter-spacing: 0.02em;
       border: 1px solid var(--border);
       background: var(--surface);
       white-space: nowrap;
     }
-    .pill-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); display: inline-block; }
-    .pill-live { border-color: rgba(16, 185, 129, 0.45); background: var(--emerald-dim); color: #6ee7b7; }
-    .pill-live .pill-dot { background: var(--emerald); }
-    .pill-paper { border-color: rgba(59, 130, 246, 0.45); background: var(--blue-dim); color: #93c5fd; }
-    .pill-paper .pill-dot { background: var(--blue); }
-    .pill-warn { border-color: rgba(245, 158, 11, 0.45); background: var(--amber-dim); color: #fcd34d; }
-    .pill-warn .pill-dot { background: var(--amber); }
-    .pill-err { border-color: rgba(239, 68, 68, 0.45); background: var(--crimson-dim); color: #fca5a5; }
-    .pill-err .pill-dot { background: var(--crimson); }
+    .tag-dot { width: 6px; height: 6px; border-radius: 1px; background: var(--dim); display: inline-block; }
+    .tag-live { border-color: rgba(16, 185, 129, 0.40); background: var(--emerald-bg); color: #6ee7b7; }
+    .tag-live .tag-dot { background: var(--emerald); }
+    .tag-paper { border-color: rgba(59, 130, 246, 0.40); background: var(--blue-bg); color: #93c5fd; }
+    .tag-paper .tag-dot { background: var(--blue); }
+    .tag-warn { border-color: rgba(245, 158, 11, 0.40); background: var(--amber-bg); color: #fcd34d; }
+    .tag-warn .tag-dot { background: var(--amber); }
+    .tag-err { border-color: rgba(239, 68, 68, 0.45); background: var(--crimson-bg); color: #fca5a5; }
+    .tag-err .tag-dot { background: var(--crimson); }
 
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      padding: 7px 12px;
-      border-radius: 6px;
-      font-size: 12px;
+      gap: 5px;
+      padding: 6px 11px;
+      border-radius: 3px;
+      font-size: 11.5px;
       font-weight: 600;
       border: 1px solid var(--border);
       background: var(--surface-alt);
       color: var(--text);
-      transition: border-color 0.15s, background 0.15s;
+      transition: border-color 0.12s, background 0.12s;
     }
-    .btn:hover:not(:disabled) { border-color: var(--border-hi); background: #1c2538; }
-    .btn-primary { background: #059669; border-color: #10b981; color: #ffffff; }
-    .btn-primary:hover:not(:disabled) { background: #10b981; }
-    .btn-danger { background: #991b1b; border-color: #ef4444; color: #fee2e2; }
-    .btn-danger:hover:not(:disabled) { background: #b91c1c; }
-    .btn-blue { background: #1d4ed8; border-color: #3b82f6; color: #eff6ff; }
-    .btn-blue:hover:not(:disabled) { background: #2563eb; }
-    .btn-sm { padding: 4px 9px; font-size: 11px; }
+    .btn:hover:not(:disabled) { border-color: var(--border-hi); background: #172030; }
+    .btn-primary { background: #047857; border-color: #10b981; color: #ffffff; }
+    .btn-primary:hover:not(:disabled) { background: #059669; }
+    .btn-danger { background: #7f1d1d; border-color: #dc2626; color: #fee2e2; }
+    .btn-danger:hover:not(:disabled) { background: #991b1b; }
+    .btn-blue { background: #1e40af; border-color: #3b82f6; color: #eff6ff; }
+    .btn-blue:hover:not(:disabled) { background: #1d4ed8; }
+    .btn-sm { padding: 4px 8px; font-size: 10.5px; }
+    .btn-tab-active { border-color: var(--accent) !important; color: #ffffff !important; background: #152236 !important; }
 
-    /* Main Content */
-    main { flex: 1; padding: 16px 20px 28px; }
-    .stack { display: flex; flex-direction: column; gap: 14px; }
+    /* Workspace Layout */
+    main { flex: 1; padding: 12px 18px 26px; }
+    .stack { display: flex; flex-direction: column; gap: 10px; }
     .panel {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 3px;
     }
     .panel-hdr {
       display: flex;
@@ -150,36 +156,35 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 10px 14px;
+      padding: 8px 12px;
       border-bottom: 1px solid var(--border);
       background: var(--surface-deep);
-      border-radius: 8px 8px 0 0;
     }
     .panel-title {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.07em;
       color: var(--muted);
       display: flex;
       align-items: center;
       gap: 8px;
     }
-    .panel-body { padding: 14px; }
+    .panel-body { padding: 12px; }
 
-    /* Banner */
-    .alert-banner {
-      border-radius: 8px;
-      padding: 10px 14px;
-      font-size: 12px;
+    .alert-strip {
+      border-radius: 3px;
+      padding: 7px 12px;
+      font-size: 11px;
       border: 1px solid var(--border);
+      background: var(--surface);
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
+      color: var(--muted);
     }
-    .hidden { display: none !important; }
 
     /* Command Deck */
     .cmd-deck {
@@ -187,41 +192,41 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      padding: 14px 16px;
+      gap: 12px;
+      padding: 10px 12px;
     }
     .engine-start-btn {
-      min-width: 210px;
-      height: 44px;
-      font-size: 13px;
+      min-width: 190px;
+      height: 40px;
+      font-size: 12px;
       font-weight: 700;
-      letter-spacing: 0.03em;
-      border-radius: 6px;
+      letter-spacing: 0.04em;
+      border-radius: 3px;
     }
     .cmd-controls {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
-      gap: 10px;
+      gap: 8px;
       flex: 1;
-      max-width: 780px;
+      max-width: 820px;
     }
     .ctrl-box {
       background: var(--surface-deep);
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 9px;
+      border-radius: 3px;
+      padding: 5px 8px;
     }
     .ctrl-lbl {
       display: block;
-      font-size: 10px;
+      font-size: 9.5px;
       text-transform: uppercase;
       letter-spacing: 0.05em;
-      color: var(--muted);
-      margin-bottom: 3px;
+      color: var(--dim);
+      margin-bottom: 2px;
     }
     .ctrl-box input, .ctrl-box select {
       width: 100%;
-      padding: 3px 0;
+      padding: 2px 0;
       border: none;
       border-bottom: 1px solid var(--border);
       border-radius: 0;
@@ -229,47 +234,85 @@
       font-size: 12px;
       font-weight: 600;
     }
+    .ctrl-readout {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent);
+      padding: 3px 0 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
 
-    /* KPI Grid */
+    /* KPI Strip */
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
-      gap: 10px;
+      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+      gap: 8px;
     }
     .kpi-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 12px 14px;
+      border-radius: 3px;
+      padding: 10px 12px;
     }
-    .kpi-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-    .kpi-val { font-size: 18px; font-weight: 700; margin-top: 4px; color: #f8fafc; }
-    .kpi-sub { font-size: 11px; color: var(--dim); margin-top: 4px; display: flex; justify-content: space-between; gap: 6px; }
-    .pos { color: var(--emerald); }
-    .neg { color: var(--crimson); }
-    .warn { color: var(--amber); }
+    .kpi-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+    .kpi-val { font-size: 17px; font-weight: 700; margin-top: 3px; color: #f8fafc; }
+    .kpi-sub { font-size: 10.5px; color: var(--dim); margin-top: 4px; display: flex; justify-content: space-between; gap: 6px; }
+    .progress-track { width: 100%; height: 3px; background: var(--surface-deep); overflow: hidden; margin-top: 6px; }
+    .progress-fill { height: 100%; background: var(--blue); transition: width 0.3s ease; }
 
-    .progress-track { width: 100%; height: 4px; background: var(--surface-deep); border-radius: 4px; overflow: hidden; margin-top: 6px; }
-    .progress-fill { height: 100%; background: var(--blue); transition: width 0.35s ease; }
-
-    /* Workspace Grid */
-    .workspace-grid {
+    /* Charts & Grids */
+    .charts-row {
       display: grid;
-      grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
-      gap: 14px;
-      align-items: start;
+      grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr);
+      gap: 10px;
+      align-items: stretch;
     }
-    @media (max-width: 1080px) {
-      .workspace-grid { grid-template-columns: 1fr; }
-    }
-
-    /* Groww Panel */
-    .groww-grid {
+    .sub-charts-row {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
     }
-    .field-lbl { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(330px, 1fr);
+      gap: 10px;
+      align-items: start;
+    }
+    @media (max-width: 1120px) {
+      .charts-row, .sub-charts-row, .workspace-grid { grid-template-columns: 1fr; }
+    }
+
+    .chart-box {
+      position: relative;
+      background: var(--surface-deep);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 8px;
+      min-height: 255px;
+    }
+    .chart-tooltip {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      background: rgba(11, 16, 23, 0.94);
+      border: 1px solid var(--border-hi);
+      border-radius: 3px;
+      padding: 4px 8px;
+      font-size: 10.5px;
+      pointer-events: none;
+      color: var(--text);
+      z-index: 5;
+    }
+
+    /* Groww Drawer */
+    .groww-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+    }
+    .field-lbl { display: block; font-size: 10.5px; color: var(--muted); margin-bottom: 3px; }
     .field-input { width: 100%; }
 
     /* Tabs */
@@ -277,14 +320,13 @@
       display: flex;
       flex-wrap: wrap;
       gap: 4px;
-      padding: 8px 12px;
+      padding: 6px 10px;
       border-bottom: 1px solid var(--border);
       background: var(--surface-deep);
-      border-radius: 8px 8px 0 0;
     }
     .tab-btn {
-      padding: 6px 11px;
-      border-radius: 5px;
+      padding: 5px 10px;
+      border-radius: 3px;
       font-size: 11px;
       font-weight: 600;
       color: var(--muted);
@@ -297,58 +339,58 @@
     }
 
     /* Tables */
-    .table-wrap { overflow-x: auto; max-height: 390px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .table-wrap { overflow-x: auto; max-height: 360px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     th {
       position: sticky;
       top: 0;
       background: var(--surface-deep);
       text-align: left;
-      padding: 8px 10px;
-      font-size: 10px;
+      padding: 7px 9px;
+      font-size: 9.5px;
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: var(--muted);
       border-bottom: 1px solid var(--border);
       white-space: nowrap;
+      z-index: 2;
     }
-    td { padding: 8px 10px; border-bottom: 1px solid #182030; white-space: nowrap; }
+    td { padding: 7px 9px; border-bottom: 1px solid #141c29; white-space: nowrap; }
     tr:hover td { background: rgba(255, 255, 255, 0.02); }
-    .empty-state { text-align: center; padding: 36px 16px; color: var(--dim); font-size: 12px; }
+    .empty-state { text-align: center; padding: 30px 14px; color: var(--dim); font-size: 11.5px; }
 
-    /* Index Ticker Strip */
+    /* Index Strip */
     .idx-strip {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
     .idx-card {
       background: var(--surface-deep);
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 8px 10px;
+      border-radius: 3px;
+      padding: 7px 9px;
     }
 
-    /* Log Console */
+    /* Logs */
     .log-stream {
-      height: 300px;
+      height: 290px;
       overflow-y: auto;
       background: var(--surface-deep);
-      padding: 10px 12px;
+      padding: 8px 10px;
       font-size: 11px;
-      line-height: 1.55;
+      line-height: 1.5;
     }
-    .log-line { padding: 2px 4px; border-radius: 3px; word-break: break-word; white-space: pre-wrap; }
-    .log-line:hover { background: rgba(255, 255, 255, 0.03); }
+    .log-line { padding: 2px 3px; word-break: break-word; white-space: pre-wrap; }
+    .log-line:hover { background: rgba(255, 255, 255, 0.025); }
 
     /* Modal & Toast */
     .modal-backdrop {
       position: fixed;
       inset: 0;
       z-index: 60;
-      background: rgba(3, 6, 12, 0.78);
-      backdrop-filter: blur(4px);
+      background: rgba(3, 6, 12, 0.80);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -356,31 +398,29 @@
     }
     .modal-card {
       width: 100%;
-      max-width: 460px;
+      max-width: 450px;
       background: var(--surface);
       border: 1px solid var(--border-hi);
-      border-radius: 8px;
-      padding: 18px;
-      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55);
+      border-radius: 3px;
+      padding: 16px;
     }
     .toast-stack {
       position: fixed;
-      bottom: 18px;
-      right: 18px;
+      bottom: 16px;
+      right: 16px;
       z-index: 80;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      max-width: 380px;
+      gap: 6px;
+      max-width: 360px;
     }
     .toast {
       background: var(--surface-alt);
       border: 1px solid var(--border-hi);
       border-left: 3px solid var(--accent);
-      border-radius: 6px;
-      padding: 10px 12px;
-      font-size: 12px;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+      border-radius: 3px;
+      padding: 9px 11px;
+      font-size: 11.5px;
     }
     .toast-ok { border-left-color: var(--emerald); }
     .toast-warn { border-left-color: var(--amber); }
@@ -389,7 +429,7 @@
 </head>
 <body>
 
-  <!-- TOP APPLICATION BAR -->
+  <!-- TOP INSTITUTIONAL APPLICATION BAR -->
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand-row">
@@ -397,90 +437,78 @@
         <div>
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="brand-title">ApexQuant Trading Desk</span>
-            <span id="market-badge" class="pill mono"><span class="pill-dot"></span><span>NSE SYNC</span></span>
-            <button id="mode-pill" onclick="openModeModal()" class="pill pill-paper mono" title="Switch Paper Simulation vs Verified Live Execution">
-              <span class="pill-dot"></span>
+            <span id="market-badge" class="tag mono"><span class="tag-dot"></span><span>NSE SYNC</span></span>
+            <button id="mode-pill" onclick="openModeModal()" class="tag tag-paper mono" title="Switch Paper Simulation vs Verified Live Execution">
+              <span class="tag-dot"></span>
               <span id="mode-pill-text">PAPER TRADING</span>
             </button>
           </div>
           <div class="brand-sub mono">
             <span id="market-clock">IST --:--:--</span>
             <span>&bull;</span>
-            <span id="window-badge">Checking market session...</span>
+            <span id="window-badge">Synchronizing session...</span>
           </div>
         </div>
       </div>
 
       <div class="hdr-actions">
-        <div class="pill mono" id="groww-hdr-pill" title="Official Groww Broker Synchronization">
-          <span class="pill-dot" id="groww-hdr-dot"></span>
+        <div class="tag mono" id="groww-hdr-pill" title="Official Groww Broker Synchronization">
+          <span class="tag-dot" id="groww-hdr-dot"></span>
           <span id="groww-hdr-text">GROWW: UNCONFIGURED</span>
         </div>
+        <span id="td-agent-pill" class="tag mono"><span class="tag-dot"></span><span id="td-agent-lbl">AGENT: SYNCING</span></span>
 
-        <input id="api-token-input" type="password" placeholder="API Bearer Token (optional)" class="mono" style="width:165px;padding:5px 8px;font-size:11px;">
+        <input id="api-token-input" type="password" placeholder="API Token (if enabled)" class="mono" style="width:145px;padding:4px 8px;font-size:10.5px;">
 
         <button onclick="openKillSwitchModal()" id="ks-btn" class="btn btn-danger btn-sm mono">KILL SWITCH</button>
-        <a href="/agent" id="hdr-agent-link" class="btn btn-blue btn-sm mono">Agent Console</a>
-        <a href="/aee" id="hdr-aee-link" class="btn btn-sm mono">AEE Engine</a>
         <a href="/research" class="btn btn-sm mono">Research Lab &rarr;</a>
+        <a href="/agent" class="btn btn-blue btn-sm mono">Agent</a>
+        <a href="/aee" class="btn btn-sm mono">AEE</a>
       </div>
     </div>
   </header>
 
   <main class="container stack">
 
-    <!-- SESSION / SAFETY / BROKER ALERT BANNER -->
-    <div id="status-banner" class="alert-banner hidden mono">
+    <!-- EPISTEMIC & SIMULATION BOUNDARY BAR -->
+    <div id="simulation-boundary-banner" class="alert-strip mono">
+      <span><b>EPISTEMIC BOUNDARY:</b> Simulated paper balances, mock feeds, and backtests are <b>Hypothetical Simulation / Synthetic Demo Data</b>. Real Groww funds sync strictly via verified broker API.</span>
+      <span class="tag tag-paper mono">Research Default: Non-Execution</span>
+    </div>
+
+    <div id="status-banner" class="alert-strip hidden mono">
       <span id="status-banner-msg"></span>
       <button onclick="scrollToGrowwPanel()" class="btn btn-sm" id="status-banner-cta">Configure Groww API</button>
     </div>
 
-    <!-- AUTONOMOUS AGENT INTELLIGENCE BAR -->
-    <section class="panel" style="padding:10px 14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <span id="td-agent-pill" class="pill mono"><span class="pill-dot"></span><span id="td-agent-lbl">AGENT WORKER: SYNCING</span></span>
-        <span id="td-agent-last" class="mono" style="font-size:11px;color:var(--muted);">Queue: 0 &bull; Active: 0</span>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;flex:1;max-width:640px;">
-        <input id="td-agent-goal" type="text" placeholder="Dispatch autonomous agent goal (e.g. Analyze RELIANCE regime, news & risk)..." style="flex:1;padding:6px 10px;">
-        <button onclick="dispatchQuickAgentGoal()" class="btn btn-blue btn-sm mono">Run Agent Goal</button>
-        <a href="/agent" class="btn btn-sm mono">Inspect Trace &rarr;</a>
-      </div>
-    </section>
-
-    <!-- AUTONOMOUS EXECUTION COMMAND DECK -->
+    <!-- AUTONOMOUS EXECUTION & NON-MANUAL STRATEGY CONTROL DECK -->
     <section class="panel">
       <div class="cmd-deck">
-        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
           <button id="btn-toggle-trader" onclick="toggleTraderLoop()" class="btn btn-primary engine-start-btn mono">
             START AUTO TRADING
           </button>
           <div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span id="trader-status-badge" class="pill mono">
-                <span id="trader-status-dot" class="pill-dot"></span>
+              <span id="trader-status-badge" class="tag mono">
+                <span class="tag-dot"></span>
                 <span id="trader-status-text">STOPPED</span>
               </span>
-              <span id="trader-uptime" class="mono" style="font-size:11px;color:var(--muted);">Uptime: 00:00:00</span>
-              <span id="trader-remaining" class="mono" style="font-size:11px;color:var(--muted);">Session: Unlimited</span>
+              <span id="trader-uptime" class="mono" style="font-size:10.5px;color:var(--muted);">Uptime: 00:00:00</span>
+              <span id="trader-remaining" class="mono" style="font-size:10.5px;color:var(--muted);">Session: Full</span>
             </div>
-            <div id="trader-scan-desc" style="font-size:12px;color:var(--muted);margin-top:4px;">
-              Autonomous engine standing by. Strategies, risk engine, and market monitor idle.
+            <div id="trader-scan-desc" class="mono" style="font-size:11px;color:var(--muted);margin-top:3px;">
+              Autonomous execution engine idle. Strategy selection controlled by Quantitative Regime Detector.
             </div>
           </div>
         </div>
 
         <div class="cmd-controls mono">
-          <div class="ctrl-box">
-            <label class="ctrl-lbl" for="ctrl-strategy">Strategy</label>
-            <select id="ctrl-strategy">
-              <option value="auto">Regime-Adaptive (Auto)</option>
-              <option value="trend_following">Trend Following</option>
-              <option value="momentum_breakout">Momentum Breakout</option>
-              <option value="vwap_reversion">VWAP Reversion</option>
-              <option value="mean_reversion">Mean Reversion</option>
-              <option value="volatility_breakout">Volatility Breakout</option>
-            </select>
+          <div class="ctrl-box" style="grid-column: span 2;">
+            <span class="ctrl-lbl">Strategy Mode (Non-Manual / Autonomous)</span>
+            <div id="auto-strategy-readout" class="ctrl-readout" title="Strategy is chosen automatically by causal market regime & evolution weights">
+              AUTONOMOUS REGIME ENGINE
+            </div>
           </div>
           <div class="ctrl-box">
             <label class="ctrl-lbl" for="ctrl-scan-interval">Scan (sec)</label>
@@ -492,11 +520,11 @@
             </select>
           </div>
           <div class="ctrl-box">
-            <label class="ctrl-lbl" for="ctrl-max-loss">Max Daily Loss (INR)</label>
+            <label class="ctrl-lbl" for="ctrl-max-loss">Max Loss (INR)</label>
             <input type="number" id="ctrl-max-loss" value="5000" min="100" step="500" class="neg">
           </div>
           <div class="ctrl-box">
-            <label class="ctrl-lbl" for="ctrl-target-profit">Profit Target (INR)</label>
+            <label class="ctrl-lbl" for="ctrl-target-profit">Target (INR)</label>
             <input type="number" id="ctrl-target-profit" value="10000" min="100" step="500" class="pos">
           </div>
           <div class="ctrl-box">
@@ -513,60 +541,184 @@
       </div>
     </section>
 
-    <!-- REAL-TIME PORTFOLIO, FUNDS & STATUTORY P&L STRIP -->
+    <!-- ACCOUNT BALANCES: REAL GROWW VERIFIED + ACTIVE EXECUTION CAPITAL -->
     <section class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label mono">Available Funds (<span id="kpi-cash-mode">PAPER</span>)</div>
-        <div class="kpi-val mono" id="stat-cash">INR 0.00</div>
+      <div class="kpi-card" id="card-real-groww-balance" style="border-color:var(--border-hi);">
+        <div class="kpi-label mono">
+          <span>Real Groww Balance</span>
+          <span id="kpi-groww-state" style="color:var(--dim);">NOT LINKED</span>
+        </div>
+        <div class="kpi-val mono" id="stat-groww-total">Connect Groww</div>
         <div class="kpi-sub mono">
-          <span id="stat-used-margin">Used Margin: INR 0.00</span>
-          <span id="stat-collateral">Coll: INR 0.00</span>
+          <span id="stat-groww-cash">Free Cash: --</span>
+          <span id="stat-groww-holdings">Demat: --</span>
         </div>
       </div>
 
       <div class="kpi-card">
-        <div class="kpi-label mono">Total Portfolio Balance</div>
-        <div class="kpi-val mono" id="stat-equity">INR 0.00</div>
-        <div class="kpi-sub mono">
-          <span id="stat-holdings-val">Holdings: INR 0.00</span>
+        <div class="kpi-label mono">
+          <span>Active Desk Equity (<span id="kpi-cash-mode">PAPER</span>)</span>
           <span id="stat-exposure" style="color:var(--accent);">Exp: 0.0%</span>
         </div>
+        <div class="kpi-val mono" id="stat-equity">INR 0.00</div>
+        <div class="kpi-sub mono">
+          <span id="stat-cash">Cash: INR 0.00</span>
+          <span id="stat-holdings-val">Holdings: INR 0.00</span>
+        </div>
       </div>
 
       <div class="kpi-card">
-        <div class="kpi-label mono">Day Gross P&amp;L</div>
-        <div class="kpi-val mono" id="stat-pnl">INR 0.00</div>
+        <div class="kpi-label mono">
+          <span>Day Gross / Net P&amp;L</span>
+          <span id="stat-total-charges" class="neg">Charges: INR 0.00</span>
+        </div>
+        <div class="kpi-val mono" id="stat-net-pnl">INR 0.00</div>
         <div class="kpi-sub mono">
+          <span id="stat-pnl">Gross: INR 0.00</span>
+          <span id="stat-charges-breakdown">Brk 0 | Tax 0</span>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label mono">
+          <span>Profit Goal &amp; Drawdown</span>
+          <span id="stat-target-progress-label">0.0%</span>
+        </div>
+        <div class="kpi-val mono" id="stat-profit-to-achieve">INR 10,000.00</div>
+        <div class="progress-track"><div id="stat-target-progress-bar" class="progress-fill" style="width:0%"></div></div>
+        <div class="kpi-sub mono">
+          <span id="stat-target-goal-label">Goal: INR 10,000</span>
+          <span id="stat-drawdown">DD: 0.0% / 6.0%</span>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label mono">
+          <span>Risk Slots &amp; Margin</span>
           <span id="stat-realized-pnl">Realized: INR 0.00</span>
+        </div>
+        <div class="kpi-val mono"><span id="stat-pos-count">0</span> <span style="font-size:12px;color:var(--muted);">/ <span id="stat-max-slots">5</span> slots</span></div>
+        <div class="kpi-sub mono">
+          <span id="stat-used-margin">Used Margin: INR 0.00</span>
           <span id="stat-unrealized-pnl">MTM: INR 0.00</span>
         </div>
       </div>
+    </section>
 
-      <div class="kpi-card">
-        <div class="kpi-label mono">Net P&amp;L (After Tax &amp; Brokerage)</div>
-        <div class="kpi-val mono" id="stat-net-pnl">INR 0.00</div>
-        <div class="kpi-sub mono">
-          <span id="stat-total-charges" class="neg">Charges: -INR 0.00</span>
-          <span id="stat-charges-breakdown">Brk/STT/GST</span>
+    <!-- REAL MARKET DATA GRAPHS & AUTONOMOUS REGIME ENGINE -->
+    <section class="charts-row">
+      <!-- CHART 1: REAL OHLCV PRICE, CAUSAL EMAS & VOLUME -->
+      <div class="panel">
+        <div class="panel-hdr">
+          <div class="panel-title">
+            <span>NSE Observed Market History &amp; Volume</span>
+            <span id="chart-sym-tag" class="mono" style="color:var(--accent);">^NSEI</span>
+            <span id="chart-ret-tag" class="mono">--</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;" class="mono">
+            <div id="chart-symbol-btns" style="display:flex;flex-wrap:wrap;gap:4px;">
+              <button onclick="selectChartSymbol('^NSEI')" id="csym-^NSEI" class="btn btn-sm btn-tab-active">NIFTY 50</button>
+              <button onclick="selectChartSymbol('^NSEBANK')" id="csym-^NSEBANK" class="btn btn-sm">BANKNIFTY</button>
+              <button onclick="selectChartSymbol('RELIANCE.NS')" id="csym-RELIANCE.NS" class="btn btn-sm">RELIANCE</button>
+              <button onclick="selectChartSymbol('TCS.NS')" id="csym-TCS.NS" class="btn btn-sm">TCS</button>
+              <button onclick="selectChartSymbol('HDFCBANK.NS')" id="csym-HDFCBANK.NS" class="btn btn-sm">HDFCBANK</button>
+              <button onclick="selectChartSymbol('INFY.NS')" id="csym-INFY.NS" class="btn btn-sm">INFY</button>
+            </div>
+            <span style="color:var(--border-hi);">|</span>
+            <button onclick="selectChartPeriod('1mo')" id="cper-1mo" class="btn btn-sm">1M</button>
+            <button onclick="selectChartPeriod('3mo')" id="cper-3mo" class="btn btn-sm">3M</button>
+            <button onclick="selectChartPeriod('6mo')" id="cper-6mo" class="btn btn-sm btn-tab-active">6M</button>
+            <button onclick="selectChartPeriod('1y')" id="cper-1y" class="btn btn-sm">1Y</button>
+            <button onclick="loadMarketHistoryChart(true)" class="btn btn-sm">Sync</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="chart-box" id="price-chart-box">
+            <div id="price-chart-tooltip" class="chart-tooltip mono">Hover chart for bar OHLC / EMA20 / Vol readout</div>
+            <div id="price-chart-svg-wrap" style="width:100%;height:230px;display:flex;align-items:center;justify-content:center;color:var(--dim);" class="mono">Loading NSE history...</div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:8px;font-size:10.5px;color:var(--muted);" class="mono">
+            <span id="chart-auto-strat-note">Autonomous Regime Pick: --</span>
+            <span>Legend: <span style="color:#38bdf8;">Close</span> &bull; <span style="color:#10b981;">EMA 20</span> &bull; <span style="color:#f59e0b;">EMA 50</span> &bull; Bars: Daily Volume</span>
+          </div>
         </div>
       </div>
 
-      <div class="kpi-card">
-        <div class="kpi-label mono">Profit Target Progress</div>
-        <div class="kpi-val mono" id="stat-profit-to-achieve">INR 10,000.00</div>
-        <div class="kpi-sub mono">
-          <span id="stat-target-goal-label">Goal: INR 10,000</span>
-          <span id="stat-target-progress-label">0.0%</span>
+      <!-- CHART 2: AUTONOMOUS REGIME SELECTOR & EVOLUTION WEIGHTS -->
+      <div class="panel">
+        <div class="panel-hdr">
+          <div class="panel-title">
+            <span>Autonomous Regime &amp; Strategy Matrix</span>
+          </div>
+          <button onclick="loadAutonomousStrategyMatrix(true)" class="btn btn-sm mono">Re-Evaluate</button>
         </div>
-        <div class="progress-track"><div id="stat-target-progress-bar" class="progress-fill" style="width:0%"></div></div>
+        <div class="panel-body stack">
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;" class="mono">
+            <div class="ctrl-box">
+              <span class="ctrl-lbl">NIFTY Regime</span>
+              <div id="reg-label-val" style="font-size:11px;font-weight:700;color:var(--text);">--</div>
+            </div>
+            <div class="ctrl-box">
+              <span class="ctrl-lbl">Ann. Vol (20d)</span>
+              <div id="reg-vol-val" style="font-size:11px;font-weight:700;color:var(--amber);">--</div>
+            </div>
+            <div class="ctrl-box">
+              <span class="ctrl-lbl">Dominant Auto</span>
+              <div id="reg-dom-val" style="font-size:11px;font-weight:700;color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">--</div>
+            </div>
+          </div>
+
+          <div style="background:var(--surface-deep);border:1px solid var(--border);border-radius:3px;padding:8px;">
+            <div class="mono" style="font-size:9.5px;color:var(--muted);margin-bottom:4px;">EVOLUTIONARY STRATEGY WEIGHTS (0.20x - 2.50x)</div>
+            <div id="strat-weights-svg" style="min-height:112px;display:flex;align-items:center;justify-content:center;color:var(--dim);" class="mono">Loading evolution weights...</div>
+          </div>
+
+          <div class="table-wrap" style="max-height:155px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Symbol</th>
+                  <th>Auto Strategy</th>
+                  <th>Signal</th>
+                  <th>ADX/RSI</th>
+                  <th>Wt</th>
+                </tr>
+              </thead>
+              <tbody id="auto-strat-tbody">
+                <tr><td colspan="5" class="empty-state">Evaluating live NSE features...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECONDARY TELEMETRY CHARTS: OBSERVED BALANCE CURVE & WATCHLIST BREADTH -->
+    <section class="sub-charts-row">
+      <div class="panel">
+        <div class="panel-hdr">
+          <span class="panel-title">Observed Account Balance &amp; P&amp;L Telemetry</span>
+          <div class="mono" style="display:flex;gap:4px;">
+            <button onclick="setBalanceChartMode('equity')" id="bmode-equity" class="btn btn-sm btn-tab-active">Account Equity</button>
+            <button onclick="setBalanceChartMode('closed')" id="bmode-closed" class="btn btn-sm">Closed-Trade P&amp;L</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="balance-curve-svg" style="height:145px;background:var(--surface-deep);border:1px solid var(--border);border-radius:3px;display:flex;align-items:center;justify-content:center;color:var(--dim);" class="mono">
+            Recording live backend equity snapshots...
+          </div>
+        </div>
       </div>
 
-      <div class="kpi-card">
-        <div class="kpi-label mono">Positions &amp; Risk Utilization</div>
-        <div class="kpi-val mono"><span id="stat-pos-count">0</span> <span style="font-size:12px;color:var(--muted);">/ <span id="stat-max-slots">5</span> slots</span></div>
-        <div class="kpi-sub mono">
-          <span id="stat-drawdown">Drawdown: 0.0%</span>
-          <span id="stat-max-dd">Limit: 6.0%</span>
+      <div class="panel">
+        <div class="panel-hdr">
+          <span class="panel-title">NSE Watchlist Daily % Return Breadth</span>
+          <span id="breadth-ts" class="mono" style="font-size:10px;color:var(--muted);">LIVE QUOTES</span>
+        </div>
+        <div class="panel-body">
+          <div id="watchlist-breadth-svg" style="height:145px;background:var(--surface-deep);border:1px solid var(--border);border-radius:3px;display:flex;align-items:center;justify-content:center;color:var(--dim);" class="mono">
+            Loading watchlist return bars...
+          </div>
         </div>
       </div>
     </section>
@@ -576,24 +728,25 @@
       <div class="panel-hdr">
         <div class="panel-title">
           <span>Groww Official API Integration</span>
-          <span id="groww-status-badge" class="pill mono"><span class="pill-dot"></span><span id="groww-status-label">UNCONFIGURED</span></span>
-          <span id="groww-ucc-badge" class="mono" style="font-size:11px;color:var(--muted);"></span>
+          <span id="groww-status-badge" class="tag mono"><span class="tag-dot"></span><span id="groww-status-label">UNCONFIGURED</span></span>
+          <span id="groww-ucc-badge" class="mono" style="font-size:10.5px;color:var(--muted);"></span>
         </div>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <button onclick="syncGrowwNow()" id="btn-groww-sync" class="btn btn-sm mono" disabled>Sync Live Account</button>
-          <button onclick="confirmDisconnectGroww()" id="btn-groww-disconnect" class="btn btn-sm mono" disabled>Disconnect Account</button>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button onclick="syncGrowwNow()" id="btn-groww-sync" class="btn btn-sm mono" disabled>Sync Account</button>
+          <button onclick="confirmDisconnectGroww()" id="btn-groww-disconnect" class="btn btn-sm mono" disabled>Disconnect</button>
           <button onclick="toggleGrowwDrawer()" id="btn-groww-collapse" class="btn btn-sm mono">Toggle Form</button>
         </div>
       </div>
 
       <div class="panel-body stack" id="groww-drawer-body">
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding:10px 12px;background:var(--surface-deep);border:1px solid var(--border);border-radius:6px;" class="mono">
-          <div><span style="color:var(--muted);font-size:10px;display:block;">GROWW VERIFIED CASH</span><strong id="gw-cash" style="font-size:13px;">--</strong></div>
-          <div><span style="color:var(--muted);font-size:10px;display:block;">USED MARGIN</span><strong id="gw-margin" style="font-size:13px;">--</strong></div>
-          <div><span style="color:var(--muted);font-size:10px;display:block;">GROWW TOTAL EQUITY</span><strong id="gw-equity" style="font-size:13px;">--</strong></div>
-          <div><span style="color:var(--muted);font-size:10px;display:block;">COLLATERAL</span><strong id="gw-collateral" style="font-size:13px;">--</strong></div>
-          <div><span style="color:var(--muted);font-size:10px;display:block;">EGRESS IP</span><strong id="gw-ip" style="font-size:12px;color:var(--accent);">--</strong></div>
-          <div style="max-width:340px;"><span style="color:var(--muted);font-size:10px;display:block;">DIAGNOSTIC STATUS</span><span id="gw-msg" style="font-size:11px;color:var(--text);">Not connected. Credentials are encrypted via Fernet vault locally and verified strictly against Groww SDK.</span></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;padding:8px 10px;background:var(--surface-deep);border:1px solid var(--border);border-radius:3px;" class="mono">
+          <div><span class="ctrl-lbl">Verified Cash</span><strong id="gw-cash">--</strong></div>
+          <div><span class="ctrl-lbl">Used Margin</span><strong id="gw-margin">--</strong></div>
+          <div><span class="ctrl-lbl">Collateral</span><strong id="gw-collateral">--</strong></div>
+          <div><span class="ctrl-lbl">Demat Holdings</span><strong id="gw-holdings">--</strong></div>
+          <div><span class="ctrl-lbl">Total Groww Value</span><strong id="gw-equity" style="color:var(--emerald);">--</strong></div>
+          <div><span class="ctrl-lbl">Egress IP</span><strong id="gw-ip" style="color:var(--accent);">--</strong></div>
+          <div style="grid-column:span 2;"><span class="ctrl-lbl">Diagnostic Status</span><span id="gw-msg" style="font-size:10.5px;color:var(--muted);">Not connected. Encrypted locally via Fernet vault.</span></div>
         </div>
 
         <div class="groww-grid">
@@ -602,39 +755,39 @@
             <input id="gw-api-key" type="password" class="field-input mono" placeholder="Enter Groww API Key">
           </div>
           <div>
-            <label class="field-lbl" for="gw-api-secret">Groww API Secret / Approval Secret</label>
+            <label class="field-lbl" for="gw-api-secret">Groww API Secret</label>
             <input id="gw-api-secret" type="password" class="field-input mono" placeholder="Enter Groww API Secret">
           </div>
           <div>
-            <label class="field-lbl" for="gw-totp">TOTP Code (6-digit) or TOTP Secret</label>
-            <input id="gw-totp" type="password" class="field-input mono" placeholder="Optional 6-digit TOTP or Base32 secret">
+            <label class="field-lbl" for="gw-totp">TOTP Code / Base32 Secret</label>
+            <input id="gw-totp" type="password" class="field-input mono" placeholder="Optional 6-digit TOTP or secret">
           </div>
           <div>
-            <label class="field-lbl" for="gw-access-token">Daily Access Token (Direct Session)</label>
+            <label class="field-lbl" for="gw-access-token">Daily Access Token (Direct)</label>
             <input id="gw-access-token" type="password" class="field-input mono" placeholder="Optional daily JWT access token">
           </div>
           <div>
-            <label class="field-lbl" for="gw-gemini-key">Gemini AI Key (Optional Consensus)</label>
+            <label class="field-lbl" for="gw-gemini-key">Gemini Key (AI Consensus)</label>
             <input id="gw-gemini-key" type="password" class="field-input mono" placeholder="Optional Gemini API Key">
           </div>
         </div>
 
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
-          <span style="font-size:11px;color:var(--muted);">
-            Real-money orders remain blocked in Paper Mode until Groww verification succeeds AND you explicitly enable Live Execution.
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+          <span class="mono" style="font-size:10.5px;color:var(--dim);">
+            Default execution stays in Paper Mode even after Groww sync unless Live Execution is explicitly confirmed.
           </span>
-          <div style="display:flex;gap:8px;align-items:center;">
+          <div style="display:flex;gap:6px;align-items:center;">
             <button onclick="saveGeminiOnly()" class="btn btn-sm mono">Save AI Key</button>
-            <button onclick="connectGrowwAccount()" id="btn-groww-connect" class="btn btn-blue mono">Verify &amp; Connect Groww</button>
+            <button onclick="connectGrowwAccount()" id="btn-groww-connect" class="btn btn-blue btn-sm mono">Verify &amp; Connect Groww</button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- MAIN EXECUTION WORKSPACE SPLIT -->
+    <!-- EXECUTION BLOTTER + MARKET STREAM + AGENT QUICK DISPATCH -->
     <div class="workspace-grid">
 
-      <!-- LEFT COLUMN: POSITIONS, HOLDINGS, ORDERS, RISK RULES & ANALYTICS -->
+      <!-- LEFT COLUMN: POSITIONS, HOLDINGS, ORDERS, RISK LIMITS & ANALYTICS -->
       <section class="panel">
         <div class="tab-bar mono">
           <button onclick="switchTab('positions')" id="tab-btn-positions" class="tab-btn active">Open Positions (<span id="tab-pos-cnt">0</span>)</button>
@@ -646,9 +799,9 @@
 
         <!-- TAB 1: OPEN POSITIONS -->
         <div id="tab-positions" class="panel-body">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <span class="mono" style="font-size:11px;color:var(--muted);">Auto MIS Square-off: <strong style="color:var(--text);">15:15 IST</strong> &bull; Fast Exit Monitor: 1.5s</span>
-            <button onclick="confirmEmergencyCloseAll()" class="btn btn-danger btn-sm mono">Square Off All Positions</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span class="mono" style="font-size:10.5px;color:var(--muted);">Auto MIS Square-Off: <strong style="color:var(--text);">15:15 IST</strong> &bull; Monitor: 1.5s</span>
+            <button onclick="confirmEmergencyCloseAll()" class="btn btn-danger btn-sm mono">Square Off All</button>
           </div>
           <div class="table-wrap">
             <table>
@@ -672,10 +825,10 @@
           </div>
         </div>
 
-        <!-- TAB 2: HOLDINGS -->
+        <!-- TAB 2: HOLDINGS (SYNCS REAL GROWW DEMAT + PAPER CNC) -->
         <div id="tab-holdings" class="panel-body hidden">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <span class="mono" style="font-size:11px;color:var(--muted);" id="holdings-source-note">Showing active mode holdings. Live Groww Demat syncs only when authenticated.</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span class="mono" style="font-size:10.5px;color:var(--muted);" id="holdings-source-note">Syncing holdings...</span>
             <button onclick="loadHoldings()" class="btn btn-sm mono">Refresh Holdings</button>
           </div>
           <div class="table-wrap">
@@ -701,9 +854,9 @@
 
         <!-- TAB 3: ORDER HISTORY -->
         <div id="tab-orders" class="panel-body hidden">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <span class="mono" style="font-size:11px;color:var(--muted);">Synchronized broker orders &amp; deterministic risk-gate audit log</span>
-            <button onclick="loadOrders()" class="btn btn-sm mono">Refresh Order Book</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span class="mono" style="font-size:10.5px;color:var(--muted);">Broker order ledger &amp; risk-gate rejections</span>
+            <button onclick="loadOrders()" class="btn btn-sm mono">Refresh</button>
           </div>
           <div class="table-wrap">
             <table>
@@ -727,74 +880,66 @@
           </div>
         </div>
 
-        <!-- TAB 4: CONFIGURABLE RISK LIMITS -->
+        <!-- TAB 4: RISK LIMITS -->
         <div id="tab-risk" class="panel-body hidden">
-          <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">
-            Configure deterministic pre-trade risk limits enforced independently before every order. Emergency Kill Switch and Research Safety Guards cannot be bypassed.
-          </p>
           <div class="groww-grid mono">
             <div>
-              <label class="field-lbl" for="rk-daily-loss">Max Daily Loss Limit (%)</label>
+              <label class="field-lbl" for="rk-daily-loss">Max Daily Loss (%)</label>
               <input id="rk-daily-loss" type="number" step="0.2" min="0.2" max="25" class="field-input">
             </div>
             <div>
-              <label class="field-lbl" for="rk-drawdown">Max Portfolio Drawdown (%)</label>
+              <label class="field-lbl" for="rk-drawdown">Max Drawdown (%)</label>
               <input id="rk-drawdown" type="number" step="0.5" min="0.5" max="50" class="field-input">
             </div>
             <div>
-              <label class="field-lbl" for="rk-max-pos">Max Simultaneous Positions</label>
+              <label class="field-lbl" for="rk-max-pos">Max Open Positions</label>
               <input id="rk-max-pos" type="number" step="1" min="1" max="25" class="field-input">
             </div>
             <div>
-              <label class="field-lbl" for="rk-pos-size">Max Single Position Size (%)</label>
+              <label class="field-lbl" for="rk-pos-size">Max Pos Size (%)</label>
               <input id="rk-pos-size" type="number" step="1" min="1" max="100" class="field-input">
             </div>
             <div>
-              <label class="field-lbl" for="rk-trade-risk">Max Risk Per Trade (%)</label>
+              <label class="field-lbl" for="rk-trade-risk">Max Risk/Trade (%)</label>
               <input id="rk-trade-risk" type="number" step="0.2" min="0.1" max="10" class="field-input">
             </div>
             <div>
-              <label class="field-lbl" for="rk-exposure">Max Portfolio Exposure (%)</label>
+              <label class="field-lbl" for="rk-exposure">Max Exposure (%)</label>
               <input id="rk-exposure" type="number" step="5" min="10" max="100" class="field-input">
             </div>
           </div>
-          <div style="margin-top:12px;">
-            <label class="field-lbl" for="rk-watchlist">NSE Watchlist (comma-separated, leave broad or set 1-14 focused symbols)</label>
+          <div style="margin-top:10px;">
+            <label class="field-lbl" for="rk-watchlist">NSE Watchlist (comma-separated)</label>
             <input id="rk-watchlist" type="text" class="field-input mono" placeholder="RELIANCE.NS, TCS.NS, INFY.NS, HDFCBANK.NS, SBIN.NS">
           </div>
-          <div style="margin-top:12px;display:flex;justify-content:flex-end;gap:8px;">
-            <button onclick="loadRiskConfig()" class="btn btn-sm mono">Reload Current</button>
-            <button onclick="saveRiskConfig()" id="btn-save-risk" class="btn btn-blue mono">Apply Risk Limits</button>
+          <div style="margin-top:10px;display:flex;justify-content:flex-end;gap:6px;">
+            <button onclick="loadRiskConfig()" class="btn btn-sm mono">Reload</button>
+            <button onclick="saveRiskConfig()" id="btn-save-risk" class="btn btn-blue btn-sm mono">Apply Risk Limits</button>
           </div>
         </div>
 
         <!-- TAB 5: PERFORMANCE ANALYTICS -->
         <div id="tab-analytics" class="panel-body hidden">
-          <div class="kpi-grid mono" style="margin-bottom:12px;">
-            <div class="kpi-card" style="background:var(--surface-deep);">
-              <div class="kpi-label">Closed Trades</div>
-              <div class="kpi-val" id="an-trades" style="font-size:16px;">0</div>
+          <div class="kpi-grid mono" style="margin-bottom:10px;">
+            <div class="ctrl-box">
+              <span class="ctrl-lbl">Closed Trades</span>
+              <div id="an-trades" style="font-size:14px;font-weight:700;">0</div>
             </div>
-            <div class="kpi-card" style="background:var(--surface-deep);">
-              <div class="kpi-label">Win Rate</div>
-              <div class="kpi-val" id="an-winrate" style="font-size:16px;">0.0%</div>
+            <div class="ctrl-box">
+              <span class="ctrl-lbl">Win Rate</span>
+              <div id="an-winrate" style="font-size:14px;font-weight:700;">0.0%</div>
             </div>
-            <div class="kpi-card" style="background:var(--surface-deep);">
-              <div class="kpi-label">Net Realized P&amp;L</div>
-              <div class="kpi-val" id="an-netpnl" style="font-size:16px;">INR 0.00</div>
+            <div class="ctrl-box">
+              <span class="ctrl-lbl">Net Realized P&amp;L</span>
+              <div id="an-netpnl" style="font-size:14px;font-weight:700;">INR 0.00</div>
             </div>
-            <div class="kpi-card" style="background:var(--surface-deep);">
-              <div class="kpi-label">Statutory Charges</div>
-              <div class="kpi-val neg" id="an-charges" style="font-size:16px;">INR 0.00</div>
+            <div class="ctrl-box">
+              <span class="ctrl-lbl">Statutory Charges</span>
+              <div id="an-charges" class="neg" style="font-size:14px;font-weight:700;">INR 0.00</div>
             </div>
           </div>
 
-          <div style="background:var(--surface-deep);border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:12px;">
-            <div class="mono" style="font-size:10px;color:var(--muted);margin-bottom:6px;">CUMULATIVE REALIZED P&amp;L CURVE (ACTUAL CLOSED TRADES ONLY)</div>
-            <div id="an-chart" style="height:140px;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:12px;">No closed trades recorded yet.</div>
-          </div>
-
-          <div class="table-wrap" style="max-height:220px;">
+          <div class="table-wrap" style="max-height:240px;">
             <table>
               <thead>
                 <tr>
@@ -814,24 +959,23 @@
         </div>
       </section>
 
-      <!-- RIGHT COLUMN: LIVE MARKET DATA & EXECUTION LOG STREAM -->
+      <!-- RIGHT COLUMN: LIVE MARKET WATCHLIST, AGENT TASK & EVENT LOGS -->
       <div class="stack">
-        <!-- LIVE MARKET QUOTES -->
         <section class="panel">
           <div class="panel-hdr">
             <span class="panel-title">Live NSE Market Data</span>
-            <div style="display:flex;gap:6px;align-items:center;">
-              <input id="quote-add-sym" type="text" placeholder="Add symbol (e.g. BEL)" class="mono" style="width:125px;padding:3px 7px;font-size:11px;">
+            <div style="display:flex;gap:4px;align-items:center;">
+              <input id="quote-add-sym" type="text" placeholder="Add symbol (e.g. BEL)" class="mono" style="width:115px;padding:3px 7px;font-size:10.5px;">
               <button onclick="addWatchlistSymbol()" class="btn btn-sm mono">+</button>
               <button onclick="loadMarketQuotes()" class="btn btn-sm mono">Refresh</button>
             </div>
           </div>
-          <div class="panel-body" style="padding:10px 12px;">
+          <div class="panel-body" style="padding:10px;">
             <div class="idx-strip mono" id="indices-strip">
-              <div class="idx-card"><span style="color:var(--muted);font-size:10px;">NIFTY 50</span><div style="font-weight:700;">Loading...</div></div>
-              <div class="idx-card"><span style="color:var(--muted);font-size:10px;">NIFTY BANK</span><div style="font-weight:700;">Loading...</div></div>
+              <div class="idx-card"><span class="ctrl-lbl">NIFTY 50</span><div>Loading...</div></div>
+              <div class="idx-card"><span class="ctrl-lbl">NIFTY BANK</span><div>Loading...</div></div>
             </div>
-            <div class="table-wrap" style="max-height:220px;">
+            <div class="table-wrap" style="max-height:190px;">
               <table>
                 <thead>
                   <tr>
@@ -850,71 +994,81 @@
           </div>
         </section>
 
-        <!-- EXECUTION & RISK EVENT LOGS -->
+        <!-- AUTONOMOUS AGENT QUICK DISPATCH -->
+        <section class="panel" style="padding:9px 10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;" class="mono">
+            <span class="panel-title">Autonomous Intelligence Dispatch</span>
+            <span id="td-agent-last" style="font-size:10px;color:var(--muted);">Queue: 0</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <input id="td-agent-goal" type="text" placeholder="Analyze RELIANCE regime, news & risk..." style="flex:1;padding:5px 8px;font-size:11.5px;">
+            <button onclick="dispatchQuickAgentGoal()" class="btn btn-blue btn-sm mono">Dispatch</button>
+          </div>
+        </section>
+
+        <!-- EXECUTION & RISK LOG STREAM -->
         <section class="panel">
           <div class="panel-hdr">
             <span class="panel-title">Execution &amp; Risk Logs</span>
-            <div style="display:flex;gap:4px;align-items:center;" class="mono">
-              <button onclick="setLogFilter('ALL')" id="filter-btn-ALL" class="btn btn-sm" style="background:var(--border-hi);">ALL</button>
+            <div style="display:flex;gap:3px;align-items:center;" class="mono">
+              <button onclick="setLogFilter('ALL')" id="filter-btn-ALL" class="btn btn-sm btn-tab-active">ALL</button>
               <button onclick="setLogFilter('TRADE')" id="filter-btn-TRADE" class="btn btn-sm">TRADE</button>
               <button onclick="setLogFilter('GROWW')" id="filter-btn-GROWW" class="btn btn-sm">GROWW</button>
               <button onclick="setLogFilter('RISK')" id="filter-btn-RISK" class="btn btn-sm">RISK</button>
-              <button onclick="setLogFilter('EXIT')" id="filter-btn-EXIT" class="btn btn-sm">EXIT</button>
               <button onclick="clearTerminalLogs()" class="btn btn-sm">Clear</button>
             </div>
           </div>
           <div id="terminal-feed" class="log-stream mono">
-            <div style="color:var(--dim);">Initializing real-time execution stream...</div>
+            <div style="color:var(--dim);">Connecting log stream...</div>
           </div>
-          <div style="padding:6px 12px;border-top:1px solid var(--border);background:var(--surface-deep);border-radius:0 0 8px 8px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);" class="mono">
+          <div style="padding:5px 10px;border-top:1px solid var(--border);background:var(--surface-deep);display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:var(--muted);" class="mono">
             <span id="log-count-label">0 events</span>
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
               <input type="checkbox" id="autoscroll-chk" checked> Auto-scroll
             </label>
           </div>
         </section>
       </div>
-
     </div>
   </main>
 
-  <!-- TRADING MODE SWITCH MODAL (REQUIRES VERIFIED GROWW + CONFIRMATION) -->
+  <!-- EXECUTION MODE SWITCH MODAL -->
   <div id="mode-modal" class="modal-backdrop hidden">
     <div class="modal-card stack">
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:10px;">
-        <h3 class="mono" style="font-size:13px;font-weight:700;text-transform:uppercase;">Execution Mode Authorization</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:8px;">
+        <h3 class="mono" style="font-size:12px;font-weight:700;text-transform:uppercase;">Execution Mode Authorization</h3>
         <button onclick="closeModal('mode-modal')" class="btn btn-sm">Close</button>
       </div>
-      <div style="font-size:12px;color:var(--muted);line-height:1.55;">
-        Default mode is <strong style="color:var(--text);">Paper Trading Simulation</strong>. Switching to <strong style="color:var(--emerald);">Live Groww Execution</strong> submits real NSE orders using your verified Groww account funds.
+      <div style="font-size:11.5px;color:var(--muted);">
+        Default mode is <strong style="color:var(--text);">Paper Trading Simulation</strong>. Enabling <strong style="color:var(--emerald);">Live Groww Execution</strong> submits real NSE orders using verified Groww funds.
       </div>
-      <div id="mode-modal-verify-note" class="mono" style="padding:8px 10px;border-radius:6px;background:var(--surface-deep);border:1px solid var(--border);font-size:11px;">
-        Checking Groww verification status...
+      <div id="mode-modal-verify-note" class="mono" style="padding:7px 9px;border-radius:3px;background:var(--surface-deep);border:1px solid var(--border);font-size:10.5px;">
+        Checking Groww verification...
       </div>
-      <label style="display:flex;gap:8px;align-items:flex-start;font-size:12px;cursor:pointer;">
-        <input type="checkbox" id="chk-confirm-live" style="margin-top:3px;">
-        <span>I understand that real capital is at risk and confirm switching live execution orders to my verified Groww account.</span>
+      <label style="display:flex;gap:7px;align-items:flex-start;font-size:11.5px;cursor:pointer;">
+        <input type="checkbox" id="chk-confirm-live" style="margin-top:2px;">
+        <span>I confirm real capital risk and authorize live execution through my verified Groww account.</span>
       </label>
-      <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
-        <button onclick="switchTradingMode('paper')" class="btn btn-sm mono">Use Paper Trading</button>
-        <button onclick="switchTradingMode('live')" id="btn-confirm-live" class="btn btn-primary btn-sm mono">Enable Live Groww Trading</button>
+      <div style="display:flex;justify-content:flex-end;gap:6px;">
+        <button onclick="switchTradingMode('paper')" class="btn btn-sm mono">Use Paper Mode</button>
+        <button onclick="switchTradingMode('live')" id="btn-confirm-live" class="btn btn-primary btn-sm mono">Enable Live Groww</button>
       </div>
     </div>
   </div>
 
-  <!-- GENERIC CONFIRMATION / KILL SWITCH MODAL (NO BROWSER ALERT/PROMPT) -->
+  <!-- CONFIRMATION / KILL SWITCH MODAL -->
   <div id="confirm-modal" class="modal-backdrop hidden">
     <div class="modal-card stack">
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:10px;">
-        <h3 id="confirm-modal-title" class="mono" style="font-size:13px;font-weight:700;text-transform:uppercase;">Confirm Action</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:8px;">
+        <h3 id="confirm-modal-title" class="mono" style="font-size:12px;font-weight:700;text-transform:uppercase;">Confirm Action</h3>
         <button onclick="closeModal('confirm-modal')" class="btn btn-sm">Cancel</button>
       </div>
-      <p id="confirm-modal-body" style="font-size:12px;color:var(--muted);"></p>
+      <p id="confirm-modal-body" style="font-size:11.5px;color:var(--muted);"></p>
       <div id="confirm-reason-wrap" class="hidden">
         <label class="field-lbl" for="confirm-reason-input">Operator Reason</label>
-        <input id="confirm-reason-input" type="text" class="field-input mono" value="Manual operator safety trigger via Trading Desk">
+        <input id="confirm-reason-input" type="text" class="field-input mono" value="Manual operator safety trigger">
       </div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <div style="display:flex;justify-content:flex-end;gap:6px;">
         <button onclick="closeModal('confirm-modal')" class="btn btn-sm">Cancel</button>
         <button id="confirm-modal-ok" class="btn btn-danger btn-sm mono">Confirm</button>
       </div>
@@ -953,7 +1107,7 @@
       el.className = "toast " + (kind === "ok" ? "toast-ok" : kind === "warn" ? "toast-warn" : kind === "err" ? "toast-err" : "");
       el.textContent = msg;
       stack.appendChild(el);
-      setTimeout(() => el.remove(), 5000);
+      setTimeout(() => el.remove(), 4500);
     }
 
     function authHeaders(extra = {}) {
@@ -983,6 +1137,11 @@
     let rawLogs = [];
     let currentLogFilter = "ALL";
     let confirmHandler = null;
+    let chartSymbol = "^NSEI";
+    let chartPeriod = "6mo";
+    let balanceChartMode = "equity";
+    let latestHistoryPayload = null;
+    let latestAnalyticsPayload = null;
 
     function openModal(id) { document.getElementById(id)?.classList.remove("hidden"); }
     function closeModal(id) { document.getElementById(id)?.classList.add("hidden"); }
@@ -1031,8 +1190,8 @@
       if (chk) chk.checked = false;
       if (note) {
         note.textContent = isGrowwConnected
-          ? "Groww session verified and active. Live orders will route via official Groww API."
-          : "BLOCKED: Connect and verify your Groww account first before enabling Live Execution.";
+          ? "Groww session verified. Live execution routes real NSE orders via official Groww SDK."
+          : "BLOCKED: Verify and connect Groww API credentials below first.";
         note.style.color = isGrowwConnected ? "#6ee7b7" : "#fca5a5";
       }
       if (btn) btn.disabled = !isGrowwConnected;
@@ -1052,6 +1211,7 @@
         await updateStatus();
         await loadHoldings();
         await loadOrders();
+        await loadAnalytics();
       } catch (err) {
         toast("Mode switch failed: " + err.message, "err");
       }
@@ -1063,7 +1223,7 @@
       try {
         if (!isAutonomousRunning) {
           const payload = {
-            strategy: document.getElementById("ctrl-strategy")?.value || "auto",
+            strategy: "auto",
             scan_interval: parseInt(document.getElementById("ctrl-scan-interval")?.value || "15", 10),
             max_loss_inr: parseFloat(document.getElementById("ctrl-max-loss")?.value || "5000") || 5000,
             target_profit_inr: parseFloat(document.getElementById("ctrl-target-profit")?.value || "10000") || 10000,
@@ -1118,11 +1278,12 @@
             if (el) el.value = "";
           });
         } else {
-          toast("Groww connect pending: " + (res.message || res.status), "warn");
+          toast("Groww verify status: " + (res.message || res.status), "warn");
         }
         await updateStatus();
         await loadHoldings();
         await loadOrders();
+        await loadAnalytics();
       } catch (err) {
         toast("Groww connection failed: " + err.message, "err");
       } finally {
@@ -1132,10 +1293,7 @@
 
     async function saveGeminiOnly() {
       const key = (document.getElementById("gw-gemini-key")?.value || "").trim();
-      if (!key) {
-        toast("Enter a Gemini API key first.", "warn");
-        return;
-      }
+      if (!key) { toast("Enter a Gemini API key first.", "warn"); return; }
       try {
         const res = await apiFetch("/api/settings/save", {
           method: "POST",
@@ -1143,7 +1301,7 @@
           body: JSON.stringify({ gemini_api_key: key }),
         });
         document.getElementById("gw-gemini-key").value = "";
-        toast(res.message || "Gemini key encrypted & saved.", "ok");
+        toast(res.message || "Gemini key stored in vault.", "ok");
         await updateStatus();
       } catch (err) {
         toast("Failed saving AI key: " + err.message, "err");
@@ -1157,6 +1315,7 @@
         await updateStatus();
         await loadHoldings();
         await loadOrders();
+        await loadAnalytics();
       } catch (err) {
         toast("Groww sync error: " + err.message, "err");
       }
@@ -1165,14 +1324,14 @@
     function confirmDisconnectGroww() {
       showConfirm(
         "Disconnect Groww Account",
-        "This closes the active Groww session, purges encrypted Groww tokens from disk, and reverts execution safely to Paper Trading Mode.",
+        "Closes active Groww session, purges encrypted Groww tokens from disk, and reverts cleanly to Paper Mode.",
         false,
         "Disconnect & Purge",
         "btn-danger",
         async () => {
           try {
             await apiFetch("/api/broker/groww/disconnect", { method: "POST" });
-            toast("Groww disconnected and credentials wiped.", "ok");
+            toast("Groww disconnected and credentials purged.", "ok");
             await updateStatus();
             await loadHoldings();
             await loadOrders();
@@ -1187,7 +1346,7 @@
       if (isKillSwitchActive) {
         showConfirm(
           "Reset Emergency Kill Switch",
-          "Confirm resetting the emergency circuit breaker so automated order routing can resume when started.",
+          "Confirm resetting the emergency circuit breaker so automated order routing can resume.",
           false,
           "Reset Kill Switch",
           "btn-primary",
@@ -1209,9 +1368,9 @@
       } else {
         showConfirm(
           "Engage Emergency Kill Switch",
-          "Immediately blocks ALL order placement across Paper and Live Groww adapters until manually reset.",
+          "Immediately blocks ALL order placement across Paper and Live Groww adapters until reset.",
           true,
-          "Engage Emergency Halt",
+          "Engage Halt",
           "btn-danger",
           async () => {
             const reason = (document.getElementById("confirm-reason-input")?.value || "").trim() || "Manual operator halt";
@@ -1235,7 +1394,7 @@
     function confirmClosePosition(sym) {
       showConfirm(
         "Square Off " + sym,
-        "Submit an immediate market exit order for the open position in " + sym + "?",
+        "Submit immediate market exit order for " + sym + "?",
         false,
         "Execute Exit",
         "btn-danger",
@@ -1260,15 +1419,15 @@
 
     function confirmEmergencyCloseAll() {
       showConfirm(
-        "Square Off All Open Positions",
-        "Immediately place market exit orders for ALL open positions in the active account.",
+        "Square Off All Positions",
+        "Immediately place market exit orders for all open positions.",
         false,
-        "Close All Positions",
+        "Close All",
         "btn-danger",
         async () => {
           try {
             const res = await apiFetch("/api/positions/close-all", { method: "POST" });
-            toast("Liquidation requested for " + (res.closed_count || 0) + " open position(s).", "warn");
+            toast("Liquidation requested for " + (res.closed_count || 0) + " position(s).", "warn");
             await updateStatus();
             await loadOrders();
             await updateLogStream();
@@ -1286,38 +1445,67 @@
         setElText("market-clock", data.timestamp_ist || "IST --:--:--");
         const mBadge = document.getElementById("market-badge");
         if (mBadge) {
-          mBadge.className = "pill mono " + (data.is_market_open ? "pill-live" : "pill-warn");
-          mBadge.innerHTML = '<span class="pill-dot"></span><span>' + (data.is_market_open ? "NSE LIVE" : "NSE CLOSED") + "</span>";
+          mBadge.className = "tag mono " + (data.is_market_open ? "tag-live" : "tag-warn");
+          mBadge.innerHTML = '<span class="tag-dot"></span><span>' + (data.is_market_open ? "NSE OPEN" : "NSE CLOSED") + "</span>";
         }
         const wBadge = document.getElementById("window-badge");
         if (wBadge) {
-          wBadge.textContent = data.is_squareoff_time ? "15:15 IST Square-Off" : (data.is_entry_allowed ? "Entry Open (09:15-15:05 IST)" : "Outside Entry Window");
+          wBadge.textContent = data.is_squareoff_time ? "15:15 IST Square-Off" : (data.is_entry_allowed ? "Entry Window Open (09:15-15:05 IST)" : "Outside Entry Window");
         }
 
-        // Mode & Groww Status
         currentTradingMode = data.trading_mode || "PAPER";
         isGrowwConnected = Boolean(data.groww_connected);
         const modePill = document.getElementById("mode-pill");
         if (modePill) {
-          modePill.className = "pill mono " + (currentTradingMode === "LIVE_GROWW" ? "pill-live" : "pill-paper");
+          modePill.className = "tag mono " + (currentTradingMode === "LIVE_GROWW" ? "tag-live" : "tag-paper");
           setElText("mode-pill-text", currentTradingMode === "LIVE_GROWW" ? "LIVE GROWW" : "PAPER TRADING");
         }
         setElText("kpi-cash-mode", currentTradingMode === "LIVE_GROWW" ? "GROWW LIVE" : "PAPER");
 
+        // Real Groww Balance KPI Card & Panel
         const gw = data.groww || {};
         const gwStat = String(gw.status || "UNCONFIGURED");
         const hdrPill = document.getElementById("groww-hdr-pill");
         const gwBadge = document.getElementById("groww-status-badge");
-        const pillCls = isGrowwConnected ? "pill-live" : (gwStat === "UNCONFIGURED" ? "" : "pill-warn");
-        if (hdrPill) hdrPill.className = "pill mono " + pillCls;
-        if (gwBadge) gwBadge.className = "pill mono " + pillCls;
-        setElText("groww-hdr-text", isGrowwConnected ? ("GROWW: " + (gw.ucc || "CONNECTED")) : ("GROWW: " + gwStat));
+        const pillCls = isGrowwConnected ? "tag-live" : (gwStat === "UNCONFIGURED" ? "" : "tag-warn");
+        if (hdrPill) hdrPill.className = "tag mono " + pillCls;
+        if (gwBadge) gwBadge.className = "tag mono " + pillCls;
+        setElText("groww-hdr-text", isGrowwConnected ? ("GROWW: " + (gw.ucc || "CONNECTED") + " | " + fmtInr(gw.total_account_value || gw.total_equity || 0)) : ("GROWW: " + gwStat));
         setElText("groww-status-label", gwStat);
         setElText("groww-ucc-badge", gw.ucc ? ("UCC " + gw.ucc) : "");
+
+        const gwTotalEl = document.getElementById("stat-groww-total");
+        const gwStateEl = document.getElementById("kpi-groww-state");
+        if (isGrowwConnected) {
+          const totalReal = Number(gw.total_account_value !== undefined ? gw.total_account_value : (gw.total_equity || 0));
+          if (gwTotalEl) {
+            gwTotalEl.textContent = fmtInr(totalReal);
+            gwTotalEl.className = "kpi-val mono pos";
+          }
+          if (gwStateEl) {
+            gwStateEl.textContent = currentTradingMode === "LIVE_GROWW" ? ("LIVE | " + (gw.ucc || "ACTIVE")) : ("SYNCED | " + (gw.ucc || "ACTIVE"));
+            gwStateEl.style.color = "var(--emerald)";
+          }
+          setElText("stat-groww-cash", "Cash: " + fmtInr(gw.available_cash || 0));
+          setElText("stat-groww-holdings", "Demat: " + fmtInr(gw.holdings_value || 0));
+        } else {
+          if (gwTotalEl) {
+            gwTotalEl.textContent = "Connect Groww";
+            gwTotalEl.className = "kpi-val mono";
+          }
+          if (gwStateEl) {
+            gwStateEl.textContent = gwStat;
+            gwStateEl.style.color = "var(--amber)";
+          }
+          setElText("stat-groww-cash", "Free Cash: Unavailable");
+          setElText("stat-groww-holdings", "Demat: Unavailable");
+        }
+
         setElText("gw-cash", isGrowwConnected ? fmtInr(gw.available_cash) : "--");
         setElText("gw-margin", isGrowwConnected ? fmtInr(gw.used_margin) : "--");
-        setElText("gw-equity", isGrowwConnected ? fmtInr(gw.total_equity) : "--");
         setElText("gw-collateral", isGrowwConnected ? fmtInr(gw.collateral) : "--");
+        setElText("gw-holdings", isGrowwConnected ? (fmtInr(gw.holdings_value || 0) + " (" + (gw.holdings_count || 0) + ")") : "--");
+        setElText("gw-equity", isGrowwConnected ? fmtInr(gw.total_account_value || gw.total_equity || 0) : "--");
         setElText("gw-ip", gw.public_ip || "UNAVAILABLE");
         setElText("gw-msg", gw.message || "Not connected.");
         const syncBtn = document.getElementById("btn-groww-sync");
@@ -1331,28 +1519,27 @@
         isKillSwitchActive = Boolean(data.kill_switch_active);
         if (banner && bannerMsg) {
           if (isKillSwitchActive) {
-            banner.className = "alert-banner mono pill-err";
+            banner.className = "alert-strip mono tag-err";
             bannerMsg.textContent = "KILL SWITCH ACTIVE: " + (data.kill_switch_reason || "Trading halted");
             document.getElementById("status-banner-cta").textContent = "Reset Halt";
             document.getElementById("status-banner-cta").onclick = openKillSwitchModal;
           } else if (gw.ip_whitelist_required) {
-            banner.className = "alert-banner mono pill-warn";
-            bannerMsg.textContent = "Groww IP whitelist required (GA005) for egress IP: " + (gw.public_ip || "Check Groww Panel");
+            banner.className = "alert-strip mono tag-warn";
+            bannerMsg.textContent = "Groww IP whitelist required (GA005) for IP: " + (gw.public_ip || "See Groww Panel");
             document.getElementById("status-banner-cta").textContent = "View Groww Panel";
             document.getElementById("status-banner-cta").onclick = scrollToGrowwPanel;
           } else {
-            banner.className = "alert-banner hidden mono";
+            banner.className = "alert-strip hidden mono";
           }
         }
 
-        // Kill Switch button state
         const ksBtn = document.getElementById("ks-btn");
         if (ksBtn) {
           ksBtn.textContent = isKillSwitchActive ? "RESET KILL SWITCH" : "KILL SWITCH";
           ksBtn.className = "btn btn-sm mono " + (isKillSwitchActive ? "btn-primary" : "btn-danger");
         }
 
-        // Autonomous Trader Deck
+        // Autonomous Engine Deck
         const tr = data.trader || {};
         isAutonomousRunning = Boolean(tr.is_running);
         const startBtn = document.getElementById("btn-toggle-trader");
@@ -1362,33 +1549,29 @@
           startBtn.className = "btn engine-start-btn mono " + (isAutonomousRunning ? "btn-danger" : "btn-primary");
         }
         if (stBadge) {
-          stBadge.className = "pill mono " + (isAutonomousRunning ? "pill-live" : "");
+          stBadge.className = "tag mono " + (isAutonomousRunning ? "tag-live" : "");
           setElText("trader-status-text", isAutonomousRunning ? ("RUNNING (#" + ((tr.cycles_completed || 0) + 1) + ")") : (tr.state || "STOPPED"));
         }
         setElText("trader-uptime", "Uptime: " + (tr.uptime || "00:00:00"));
-        setElText("trader-remaining", "Session: " + (tr.remaining_time || "Unlimited"));
+        setElText("trader-remaining", "Session: " + (tr.remaining_time || "Full"));
+        setElText("auto-strategy-readout", "AUTO: " + (tr.strategy || "Regime-Adaptive Intelligence"));
         setElText("trader-scan-desc", isAutonomousRunning
-          ? (tr.current_symbol ? ("Evaluating: " + tr.current_symbol) : ("Scanning universe via " + (tr.strategy || "Adaptive Engine") + " every " + (tr.scan_interval || 15) + "s"))
+          ? (tr.current_symbol ? ("Evaluating: " + tr.current_symbol + " | Strategy: " + (tr.strategy || "Auto")) : ("Scanning NSE universe autonomously every " + (tr.scan_interval || 15) + "s"))
           : ("Engine idle (" + currentTradingMode + "). Last scan: " + (tr.last_scan_at || "Never")));
 
-        // Portfolio KPIs
+        // Active Execution Desk KPIs
         const port = data.portfolio || {};
         const wallet = data.wallet || {};
         const availCash = wallet.available_cash !== undefined ? wallet.available_cash : (port.cash || 0);
-        setElText("stat-cash", fmtInr(availCash));
+        setElText("stat-cash", "Cash: " + fmtInr(availCash));
         setElText("stat-used-margin", "Used: " + fmtInr(wallet.used_margin || 0));
-        setElText("stat-collateral", "Coll: " + fmtInr(wallet.collateral || 0));
         setElText("stat-equity", fmtInr(port.total_equity || 0));
         setElText("stat-holdings-val", "Holdings: " + fmtInr(port.holdings_value || 0));
         setElText("stat-exposure", "Exp: " + Number(port.exposure_pct || 0).toFixed(1) + "%");
 
         const gross = Number(port.daily_gross_pnl || 0);
         const net = Number(port.daily_net_pnl !== undefined ? port.daily_net_pnl : gross);
-        const grossEl = document.getElementById("stat-pnl");
-        if (grossEl) {
-          grossEl.textContent = fmtInr(gross, true);
-          grossEl.className = "kpi-val mono " + (gross >= 0 ? "pos" : "neg");
-        }
+        setElText("stat-pnl", "Gross: " + fmtInr(gross, true));
         setElText("stat-realized-pnl", "Realized: " + fmtInr(port.daily_realized_pnl || 0, true));
         setElText("stat-unrealized-pnl", "MTM: " + fmtInr(port.daily_unrealized_pnl || 0, true));
 
@@ -1413,23 +1596,300 @@
         const lim = data.risk_limits || {};
         setElText("stat-pos-count", String(positions.length));
         setElText("stat-max-slots", String(lim.max_open_positions || 5));
-        setElText("stat-drawdown", "Drawdown: " + Number(port.drawdown_pct || 0).toFixed(1) + "%");
-        setElText("stat-max-dd", "Limit: " + Number(lim.max_drawdown_pct || 6).toFixed(1) + "%");
+        setElText("stat-drawdown", "DD: " + Number(port.drawdown_pct || 0).toFixed(1) + "% / " + Number(lim.max_drawdown_pct || 6).toFixed(1) + "%");
         setElText("tab-pos-cnt", String(positions.length));
-        setElText("tab-hold-cnt", String(port.holdings_count || 0));
+        const totalHoldCnt = currentTradingMode === "PAPER" && isGrowwConnected
+          ? ((port.holdings_count || 0) + (gw.holdings_count || 0))
+          : (port.holdings_count || 0);
+        setElText("tab-hold-cnt", String(totalHoldCnt));
         setElText("tab-ord-cnt", String(tr.orders_recorded || 0));
 
         renderPositions(positions);
       } catch (err) {
-        console.warn("Status refresh warning:", err);
+        console.warn("Status sync warning:", err);
       }
+    }
+
+    /* ============ REAL DATA CHART 1: NSE HISTORICAL OHLCV + EMAS + VOLUME ============ */
+    function selectChartSymbol(sym) {
+      chartSymbol = sym;
+      document.querySelectorAll("#chart-symbol-btns button").forEach(b => b.classList.remove("btn-tab-active"));
+      document.getElementById("csym-" + sym)?.classList.add("btn-tab-active");
+      loadMarketHistoryChart(false);
+    }
+
+    function selectChartPeriod(per) {
+      chartPeriod = per;
+      ["1mo", "3mo", "6mo", "1y"].forEach(p => {
+        document.getElementById("cper-" + p)?.classList.toggle("btn-tab-active", p === per);
+      });
+      loadMarketHistoryChart(false);
+    }
+
+    async function loadMarketHistoryChart() {
+      const wrap = document.getElementById("price-chart-svg-wrap");
+      const symTag = document.getElementById("chart-sym-tag");
+      const retTag = document.getElementById("chart-ret-tag");
+      const stratNote = document.getElementById("chart-auto-strat-note");
+      if (symTag) symTag.textContent = chartSymbol;
+      try {
+        const res = await apiFetch(`/api/market/history?symbol=${encodeURIComponent(chartSymbol)}&period=${encodeURIComponent(chartPeriod)}&interval=1d`);
+        latestHistoryPayload = res;
+        if (res.status !== "OK" || !Array.isArray(res.close) || res.close.length < 3) {
+          if (wrap) wrap.innerHTML = `<div style="text-align:center;">Real historical feed unavailable for ${esc(chartSymbol)}. Feed not fabricated.</div>`;
+          if (retTag) retTag.textContent = "UNAVAILABLE";
+          if (stratNote) stratNote.textContent = "Autonomous Regime Pick: Feed Unavailable";
+          return;
+        }
+        const pr = Number(res.period_return_pct || 0);
+        if (retTag) {
+          retTag.textContent = `${Number(res.latest_close).toLocaleString("en-IN", { minimumFractionDigits: 2 })} (${pr >= 0 ? "+" : ""}${pr.toFixed(2)}%)`;
+          retTag.className = "mono " + (pr >= 0 ? "pos" : "neg");
+        }
+        if (stratNote) {
+          stratNote.innerHTML = `Regime: <strong style="color:var(--text);">${esc(res.regime_label)}</strong> &rarr; Auto Strategy: <strong style="color:var(--accent);">${esc(res.auto_strategy)}</strong>`;
+        }
+        renderPriceVolumeSvg(res);
+      } catch (err) {
+        if (wrap) wrap.innerHTML = `<div>Market history error: ${esc(err.message)}</div>`;
+      }
+    }
+
+    function renderPriceVolumeSvg(res) {
+      const wrap = document.getElementById("price-chart-svg-wrap");
+      if (!wrap) return;
+      const closes = res.close || [];
+      const ema20 = res.ema_20 || [];
+      const ema50 = res.ema_50 || [];
+      const vols = res.volume || [];
+      const ts = res.timestamps || [];
+      const n = closes.length;
+      if (n < 2) return;
+
+      const W = 760, H = 228, padL = 10, padR = 56, padT = 14, priceH = 148, volTop = 172, volH = 38;
+      const allPrices = closes.concat(ema20, ema50).filter(v => v !== null && v > 0);
+      const minP = Math.min(...allPrices);
+      const maxP = Math.max(...allPrices);
+      const spanP = Math.max(1e-6, maxP - minP);
+      const plotW = W - padL - padR;
+
+      const xAt = i => padL + (i / Math.max(1, n - 1)) * plotW;
+      const yAt = v => padT + (1.0 - (v - minP) / spanP) * (priceH - padT);
+
+      const gridLines = [0, 0.25, 0.5, 0.75, 1.0].map(f => {
+        const y = padT + f * (priceH - padT);
+        const val = maxP - f * spanP;
+        return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#162030" stroke-dasharray="2 3" stroke-width="1"/>`
+             + `<text x="${W - padR + 6}" y="${(y + 3).toFixed(1)}" fill="#64748b" font-size="9.5" font-family="monospace">${val.toFixed(1)}</text>`;
+      }).join("");
+
+      const toPoly = arr => arr.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(" ");
+      const closePts = toPoly(closes);
+      const areaPts = `${xAt(0).toFixed(1)},${priceH} ${closePts} ${xAt(n - 1).toFixed(1)},${priceH}`;
+
+      const maxVol = Math.max(1, ...vols);
+      const barW = Math.max(1.5, plotW / n - 1);
+      const volBars = vols.map((v, i) => {
+        const h = (v / maxVol) * volH;
+        const up = i === 0 || closes[i] >= closes[i - 1];
+        return `<rect x="${(xAt(i) - barW / 2).toFixed(1)}" y="${(volTop + volH - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="${up ? "rgba(16,185,129,0.38)" : "rgba(239,68,68,0.38)"}" />`;
+      }).join("");
+
+      const dateTicks = [0, Math.floor(n / 3), Math.floor((2 * n) / 3), n - 1].map(idx => {
+        const lbl = esc(ts[idx] || "");
+        const anc = idx === 0 ? "start" : (idx === n - 1 ? "end" : "middle");
+        return `<text x="${xAt(idx).toFixed(1)}" y="${H - 3}" fill="#64748b" font-size="9.5" text-anchor="${anc}" font-family="monospace">${lbl}</text>`;
+      }).join("");
+
+      wrap.innerHTML = `
+        <svg id="main-price-svg" viewBox="0 0 ${W} ${H}" style="width:100%;height:228px;display:block;cursor:crosshair;">
+          ${gridLines}
+          <polygon points="${areaPts}" fill="rgba(56,189,248,0.08)" />
+          <polyline fill="none" stroke="#f59e0b" stroke-width="1.25" stroke-dasharray="3 2" points="${toPoly(ema50)}" />
+          <polyline fill="none" stroke="#10b981" stroke-width="1.35" points="${toPoly(ema20)}" />
+          <polyline fill="none" stroke="#38bdf8" stroke-width="1.85" points="${closePts}" />
+          ${volBars}
+          ${dateTicks}
+          <line id="chart-xhair" x1="-10" y1="${padT}" x2="-10" y2="${volTop + volH}" stroke="#475569" stroke-width="1" stroke-dasharray="2 2" />
+        </svg>
+      `;
+
+      const svg = document.getElementById("main-price-svg");
+      const tip = document.getElementById("price-chart-tooltip");
+      const xhair = document.getElementById("chart-xhair");
+      if (svg && tip && xhair) {
+        svg.addEventListener("mousemove", e => {
+          const rect = svg.getBoundingClientRect();
+          const relX = ((e.clientX - rect.left) / rect.width) * W;
+          const frac = Math.min(1, Math.max(0, (relX - padL) / plotW));
+          const idx = Math.min(n - 1, Math.max(0, Math.round(frac * (n - 1))));
+          const xp = xAt(idx).toFixed(1);
+          xhair.setAttribute("x1", xp);
+          xhair.setAttribute("x2", xp);
+          const rv = res.realized_vol_20 && res.realized_vol_20[idx] !== null ? (Number(res.realized_vol_20[idx]).toFixed(1) + "%") : "--";
+          tip.textContent = `${ts[idx]} | O:${res.open[idx]} H:${res.high[idx]} L:${res.low[idx]} C:${closes[idx]} | EMA20:${ema20[idx]} | Vol:${Number(vols[idx]).toLocaleString("en-IN")} | RVol:${rv}`;
+        });
+      }
+    }
+
+    /* ============ REAL DATA CHART 2 & REGIME MATRIX ============ */
+    async function loadAutonomousStrategyMatrix(refresh = false) {
+      try {
+        const res = await apiFetch("/api/strategy/autonomous" + (refresh ? "?refresh=true" : ""));
+        const mr = res.market_regime || {};
+        setElText("reg-label-val", mr.regime || "UNAVAILABLE");
+        setElText("reg-vol-val", mr.annualized_vol_pct !== null && mr.annualized_vol_pct !== undefined ? (mr.annualized_vol_pct + "%") : "--");
+        setElText("reg-dom-val", res.dominant_strategy || "Autonomous");
+
+        renderStrategyWeightsSvg(res.evolution?.strategies || {});
+
+        const tbody = document.getElementById("auto-strat-tbody");
+        const rows = Array.isArray(res.allocations) ? res.allocations : [];
+        if (tbody) {
+          if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Live OHLCV feed unavailable for autonomous scan.</td></tr>';
+          } else {
+            tbody.innerHTML = rows.map(r => {
+              const sCls = r.signal === "BUY" ? "pos" : (r.signal === "SELL" ? "neg" : "warn");
+              return `
+                <tr class="mono" title="${esc(r.rationale)}">
+                  <td><strong>${esc(r.symbol)}</strong></td>
+                  <td style="color:var(--accent);max-width:130px;overflow:hidden;text-overflow:ellipsis;">${esc(r.selected_strategy)}</td>
+                  <td class="${sCls}"><strong>${esc(r.signal)}</strong></td>
+                  <td>${Number(r.adx).toFixed(0)} / ${Number(r.rsi_14).toFixed(0)}</td>
+                  <td>${Number(r.evolution_weight).toFixed(2)}x</td>
+                </tr>
+              `;
+            }).join("");
+          }
+        }
+      } catch (err) {
+        console.warn("Autonomous matrix error:", err);
+      }
+    }
+
+    function renderStrategyWeightsSvg(stratsObj) {
+      const box = document.getElementById("strat-weights-svg");
+      if (!box) return;
+      const list = Object.values(stratsObj || {});
+      if (!list.length) {
+        box.textContent = "No strategy weight records.";
+        return;
+      }
+      const W = 420, rowH = 22, H = list.length * rowH + 6;
+      const bars = list.map((s, idx) => {
+        const w = Math.min(2.5, Math.max(0.2, Number(s.weight || 1.0)));
+        const barW = (w / 2.5) * 190;
+        const y = idx * rowH + 4;
+        const nm = String(s.name || "").split("(")[0].trim().slice(0, 20);
+        const col = w >= 1.2 ? "#10b981" : (w >= 0.9 ? "#38bdf8" : "#f59e0b");
+        return `
+          <text x="4" y="${y + 13}" fill="#94a3b8" font-size="10" font-family="monospace">${esc(nm)}</text>
+          <rect x="148" y="${y + 4}" width="190" height="10" fill="#111827" rx="1"/>
+          <rect x="148" y="${y + 4}" width="${barW.toFixed(1)}" height="10" fill="${col}" rx="1"/>
+          <text x="346" y="${y + 13}" fill="#e2e8f0" font-size="10" font-family="monospace">${w.toFixed(2)}x (${Number(s.win_rate_pct || 0).toFixed(0)}%)</text>
+        `;
+      }).join("");
+      box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block;">${bars}</svg>`;
+    }
+
+    /* ============ REAL DATA CHART 3: OBSERVED BALANCE & CLOSED-TRADE CURVE ============ */
+    function setBalanceChartMode(m) {
+      balanceChartMode = m;
+      document.getElementById("bmode-equity")?.classList.toggle("btn-tab-active", m === "equity");
+      document.getElementById("bmode-closed")?.classList.toggle("btn-tab-active", m === "closed");
+      if (latestAnalyticsPayload) renderBalanceOrClosedSvg(latestAnalyticsPayload);
+    }
+
+    function renderBalanceOrClosedSvg(res) {
+      const box = document.getElementById("balance-curve-svg");
+      if (!box) return;
+      const W = 540, H = 138, P = 18;
+      if (balanceChartMode === "equity") {
+        const hist = Array.isArray(res.balance_history) ? res.balance_history : [];
+        if (hist.length < 1) {
+          box.textContent = "Awaiting observed backend account snapshots.";
+          return;
+        }
+        const useGroww = hist.some(h => Number(h.groww_total || 0) > 0 && h.mode === "LIVE_GROWW");
+        const vals = hist.map(h => Number(useGroww ? h.groww_total : h.total_equity));
+        const ts = hist.map(h => h.timestamp || "");
+        const minV = Math.min(...vals) * 0.999;
+        const maxV = Math.max(...vals) * 1.001;
+        const span = Math.max(1.0, maxV - minV);
+        const pts = vals.map((v, i) => {
+          const x = vals.length === 1 ? W / 2 : P + (i / (vals.length - 1)) * (W - 2 * P);
+          const y = H - P - ((v - minV) / span) * (H - 2 * P);
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(" ");
+        const lastV = vals[vals.length - 1];
+        box.innerHTML = `
+          <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:138px;display:block;">
+            <line x1="${P}" y1="${H / 2}" x2="${W - P}" y2="${H / 2}" stroke="#162030" stroke-dasharray="2 3"/>
+            ${vals.length > 1 ? `<polyline fill="none" stroke="#38bdf8" stroke-width="2" points="${pts}"/>` : `<circle cx="${W / 2}" cy="${H / 2}" r="4" fill="#38bdf8"/>`}
+            <text x="${P}" y="13" fill="#94a3b8" font-size="10" font-family="monospace">Observed ${esc(hist[hist.length - 1].mode)} Equity (${vals.length} pts): ${fmtInr(lastV)}</text>
+            <text x="${W - P}" y="13" fill="#64748b" font-size="9.5" text-anchor="end" font-family="monospace">${esc(ts[0])} - ${esc(ts[ts.length - 1])}</text>
+          </svg>
+        `;
+      } else {
+        const curve = Array.isArray(res.equity_curve) ? res.equity_curve : [];
+        if (!curve.length) {
+          box.textContent = "No closed trades recorded yet. Closed-trade curve never fabricates synthetic trades.";
+          return;
+        }
+        const vals = curve.map(p => Number(p.cumulative_pnl || 0));
+        const minV = Math.min(0, ...vals);
+        const maxV = Math.max(1, ...vals);
+        const span = Math.max(1e-6, maxV - minV);
+        const zeroY = H - P - ((0 - minV) / span) * (H - 2 * P);
+        const pts = vals.map((v, i) => {
+          const x = curve.length === 1 ? W / 2 : P + (i / (curve.length - 1)) * (W - 2 * P);
+          const y = H - P - ((v - minV) / span) * (H - 2 * P);
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(" ");
+        const col = vals[vals.length - 1] >= 0 ? "#10b981" : "#ef4444";
+        box.innerHTML = `
+          <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:138px;display:block;">
+            <line x1="${P}" y1="${zeroY.toFixed(1)}" x2="${W - P}" y2="${zeroY.toFixed(1)}" stroke="#334155" stroke-dasharray="2 2"/>
+            ${curve.length > 1 ? `<polyline fill="none" stroke="${col}" stroke-width="2" points="${pts}"/>` : `<circle cx="${W / 2}" cy="${zeroY.toFixed(1)}" r="4" fill="${col}"/>`}
+            <text x="${P}" y="13" fill="#94a3b8" font-size="10" font-family="monospace">Realized Trade Cumulative P&amp;L (${curve.length} fills): ${fmtInr(vals[vals.length - 1], true)}</text>
+          </svg>
+        `;
+      }
+    }
+
+    /* ============ REAL DATA CHART 4: WATCHLIST % RETURN BREADTH ============ */
+    function renderWatchlistBreadthSvg(quotes) {
+      const box = document.getElementById("watchlist-breadth-svg");
+      if (!box) return;
+      const valid = (quotes || []).filter(q => q.status !== "UNAVAILABLE" && q.change_pct !== undefined);
+      if (!valid.length) {
+        box.textContent = "Live watchlist quotes unavailable offline. Breadth bars never fabricated.";
+        return;
+      }
+      const slice = valid.slice(0, 6);
+      const maxAbs = Math.max(0.5, ...slice.map(q => Math.abs(Number(q.change_pct || 0))));
+      const W = 540, rowH = 21, H = slice.length * rowH + 10, midX = 285, halfW = 175;
+      const rows = slice.map((q, i) => {
+        const chg = Number(q.change_pct || 0);
+        const barW = (Math.abs(chg) / maxAbs) * halfW;
+        const bx = chg >= 0 ? midX : (midX - barW);
+        const y = i * rowH + 6;
+        const col = chg >= 0 ? "#10b981" : "#ef4444";
+        return `
+          <text x="8" y="${y + 12}" fill="#e2e8f0" font-size="10" font-family="monospace">${esc(q.symbol)}</text>
+          <rect x="${bx.toFixed(1)}" y="${y + 3}" width="${Math.max(2, barW).toFixed(1)}" height="11" fill="${col}" rx="1"/>
+          <text x="${W - 8}" y="${y + 12}" fill="${col}" font-size="10" text-anchor="end" font-family="monospace">${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%</text>
+        `;
+      }).join("");
+      box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block;"><line x1="${midX}" y1="4" x2="${midX}" y2="${H - 4}" stroke="#334155"/>${rows}</svg>`;
     }
 
     function renderPositions(positions) {
       const tbody = document.getElementById("positions-tbody");
       if (!tbody) return;
       if (!positions.length) {
-        tbody.innerHTML = '<tr><td colspan="9" class="empty-state">No active open positions.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="empty-state">No open positions.</td></tr>';
         return;
       }
       tbody.innerHTML = positions.map(p => {
@@ -1455,18 +1915,22 @@
     async function loadHoldings() {
       try {
         const res = await apiFetch("/api/portfolio/holdings");
-        const rows = Array.isArray(res.holdings) ? res.holdings : [];
-        setElText("tab-hold-cnt", String(rows.length));
-        setElText("holdings-source-note", res.trading_mode === "LIVE_GROWW"
-          ? "Synced directly from Groww Demat holdings."
-          : "Showing Paper CNC holdings. Connect Groww & verify to sync real Demat holdings.");
+        const activeRows = Array.isArray(res.holdings) ? res.holdings : [];
+        const gwRows = Array.isArray(res.groww_holdings) ? res.groww_holdings : [];
+        const merged = res.trading_mode === "LIVE_GROWW" ? activeRows : activeRows.concat(gwRows);
+        setElText("tab-hold-cnt", String(merged.length));
+        setElText("holdings-source-note", res.groww_connected
+          ? (res.trading_mode === "LIVE_GROWW"
+              ? "Live Groww Demat Holdings synchronized."
+              : "Displaying Paper CNC holdings + Synced Real Groww Demat Holdings.")
+          : "Showing Paper CNC holdings. Connect Groww to sync real Demat portfolio.");
         const tbody = document.getElementById("holdings-tbody");
         if (!tbody) return;
-        if (!rows.length) {
-          tbody.innerHTML = '<tr><td colspan="8" class="empty-state">No holdings in active account.</td></tr>';
+        if (!merged.length) {
+          tbody.innerHTML = '<tr><td colspan="8" class="empty-state">No holdings in active or synced Groww Demat account.</td></tr>';
           return;
         }
-        tbody.innerHTML = rows.map(h => {
+        tbody.innerHTML = merged.map(h => {
           const pnl = Number(h.pnl || 0);
           return `
             <tr class="mono">
@@ -1477,7 +1941,7 @@
               <td>${fmtInr(h.market_value || 0)}</td>
               <td class="${pnl >= 0 ? "pos" : "neg"}">${fmtInr(pnl, true)}</td>
               <td class="${pnl >= 0 ? "pos" : "neg"}">${Number(h.pnl_pct || 0).toFixed(2)}%</td>
-              <td>${h.is_paper ? "PAPER" : "GROWW"}</td>
+              <td style="color:${h.is_paper ? "#93c5fd" : "var(--emerald)"};">${h.is_paper ? "PAPER SIM" : "GROWW DEMAT"}</td>
             </tr>
           `;
         }).join("");
@@ -1494,7 +1958,7 @@
         const tbody = document.getElementById("orders-tbody");
         if (!tbody) return;
         if (!rows.length) {
-          tbody.innerHTML = '<tr><td colspan="9" class="empty-state">No orders executed or recorded yet.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="9" class="empty-state">No orders executed yet.</td></tr>';
           return;
         }
         tbody.innerHTML = rows.map(o => {
@@ -1510,7 +1974,7 @@
               <td>${esc(o.quantity)}</td>
               <td>${Number(o.price || 0).toFixed(2)}</td>
               <td class="${stCls}"><strong>${esc(st)}</strong></td>
-              <td title="${esc(o.reason || "")}" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;">${esc(o.reason || o.strategy || "")}</td>
+              <td title="${esc(o.reason || "")}" style="max-width:210px;overflow:hidden;text-overflow:ellipsis;">${esc(o.reason || o.strategy || "")}</td>
             </tr>
           `;
         }).join("");
@@ -1556,7 +2020,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
-        toast("Deterministic risk limits updated.", "ok");
+        toast("Risk limits updated.", "ok");
         await updateStatus();
         await loadMarketQuotes();
       } catch (err) {
@@ -1567,35 +2031,18 @@
     async function loadAnalytics() {
       try {
         const res = await apiFetch("/api/analytics");
+        latestAnalyticsPayload = res;
         setElText("an-trades", String(res.total_trades || 0));
         setElText("an-winrate", Number(res.overall_win_rate || 0).toFixed(1) + "%");
         const net = Number(res.net_realized_pnl || 0);
         const netEl = document.getElementById("an-netpnl");
         if (netEl) {
           netEl.textContent = fmtInr(net, true);
-          netEl.className = "kpi-val " + (net >= 0 ? "pos" : "neg");
+          netEl.className = net >= 0 ? "pos" : "neg";
         }
         setElText("an-charges", fmtInr(res.accumulated_charges || 0));
 
-        const chartEl = document.getElementById("an-chart");
-        const curve = Array.isArray(res.equity_curve) ? res.equity_curve : [];
-        if (chartEl) {
-          if (!curve.length) {
-            chartEl.innerHTML = '<span style="color:var(--dim);">No closed trades recorded yet. Realized equity curve renders strictly from closed fills.</span>';
-          } else {
-            const vals = curve.map(p => Number(p.cumulative_pnl || 0));
-            const minV = Math.min(0, ...vals);
-            const maxV = Math.max(1, ...vals);
-            const span = Math.max(1e-6, maxV - minV);
-            const pts = vals.map((v, i) => {
-              const x = curve.length === 1 ? 300 : (i / (curve.length - 1)) * 580 + 10;
-              const y = 115 - ((v - minV) / span) * 95;
-              return x.toFixed(1) + "," + y.toFixed(1);
-            }).join(" ");
-            const stroke = vals[vals.length - 1] >= 0 ? "#10b981" : "#ef4444";
-            chartEl.innerHTML = `<svg viewBox="0 0 600 130" style="width:100%;height:125px;"><polyline fill="none" stroke="${stroke}" stroke-width="2" points="${pts}" /></svg>`;
-          }
-        }
+        renderBalanceOrClosedSvg(res);
 
         const tbody = document.getElementById("an-strat-tbody");
         if (tbody && res.strategies) {
@@ -1611,52 +2058,55 @@
           `).join("");
         }
       } catch (err) {
-        toast("Analytics fetch failed: " + err.message, "err");
+        console.warn("Analytics sync warning:", err);
       }
     }
 
     async function loadMarketQuotes() {
       try {
         const res = await apiFetch("/api/market/quotes");
+        setElText("breadth-ts", res.timestamp_ist || "NSE");
         const strip = document.getElementById("indices-strip");
         if (strip && Array.isArray(res.indices) && res.indices.length) {
           strip.innerHTML = res.indices.map(idx => {
             if (idx.status === "UNAVAILABLE") {
-              return `<div class="idx-card"><span style="color:var(--muted);font-size:10px;">${esc(idx.label)}</span><div>UNAVAILABLE</div></div>`;
+              return `<div class="idx-card"><span class="ctrl-lbl">${esc(idx.label)}</span><div>UNAVAILABLE</div></div>`;
             }
             const cCls = idx.change >= 0 ? "pos" : "neg";
             return `
               <div class="idx-card">
-                <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);">
+                <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--muted);">
                   <span>${esc(idx.label)}</span>
                   <span>${esc(idx.status)}</span>
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:2px;">
-                  <strong style="font-size:13px;">${Number(idx.last_price).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
-                  <span class="${cCls}" style="font-size:11px;">${idx.change_pct >= 0 ? "+" : ""}${Number(idx.change_pct).toFixed(2)}%</span>
+                  <strong style="font-size:12.5px;">${Number(idx.last_price).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
+                  <span class="${cCls}" style="font-size:10.5px;">${idx.change_pct >= 0 ? "+" : ""}${Number(idx.change_pct).toFixed(2)}%</span>
                 </div>
               </div>
             `;
           }).join("");
         }
 
-        const tbody = document.getElementById("quotes-tbody");
         const rows = Array.isArray(res.quotes) ? res.quotes : [];
+        renderWatchlistBreadthSvg(rows);
+
+        const tbody = document.getElementById("quotes-tbody");
         if (tbody) {
           if (!rows.length) {
             tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No quotes returned.</td></tr>';
           } else {
             tbody.innerHTML = rows.map(q => {
               if (q.status === "UNAVAILABLE") {
-                return `<tr class="mono"><td><strong>${esc(q.symbol)}</strong></td><td colspan="3" style="color:var(--dim);">Feed unavailable</td><td>UNAVAILABLE</td></tr>`;
+                return `<tr class="mono"><td><strong>${esc(q.symbol)}</strong></td><td colspan="3" style="color:var(--dim);">Unavailable</td><td>OFFLINE</td></tr>`;
               }
               const cls = q.change_pct >= 0 ? "pos" : "neg";
               return `
-                <tr class="mono">
+                <tr class="mono" style="cursor:pointer;" onclick="selectChartSymbol('${esc(q.nse_symbol)}')">
                   <td><strong>${esc(q.symbol)}</strong></td>
                   <td>${Number(q.last_price).toFixed(2)}</td>
                   <td class="${cls}">${q.change_pct >= 0 ? "+" : ""}${Number(q.change_pct).toFixed(2)}%</td>
-                  <td>${Number(q.day_low).toFixed(1)}-${Number(q.day_high).toFixed(1)}</td>
+                  <td>${Number(q.day_low).toFixed(0)}-${Number(q.day_high).toFixed(0)}</td>
                   <td style="color:var(--muted);">${esc(q.status)}</td>
                 </tr>
               `;
@@ -1664,7 +2114,7 @@
           }
         }
       } catch (err) {
-        console.warn("Quotes load warning:", err);
+        console.warn("Quotes sync warning:", err);
       }
     }
 
@@ -1685,6 +2135,7 @@
         inp.value = "";
         toast("Added " + target + " to watchlist.", "ok");
         await loadMarketQuotes();
+        await loadAutonomousStrategyMatrix(true);
       } catch (err) {
         toast("Watchlist update failed: " + err.message, "err");
       }
@@ -1692,9 +2143,8 @@
 
     function setLogFilter(cat) {
       currentLogFilter = cat;
-      ["ALL", "TRADE", "GROWW", "RISK", "EXIT"].forEach(c => {
-        const b = document.getElementById("filter-btn-" + c);
-        if (b) b.style.background = c === cat ? "var(--border-hi)" : "var(--surface-alt)";
+      ["ALL", "TRADE", "GROWW", "RISK"].forEach(c => {
+        document.getElementById("filter-btn-" + c)?.classList.toggle("btn-tab-active", c === cat);
       });
       renderFilteredLogs();
     }
@@ -1741,16 +2191,16 @@
       try {
         const st = await apiFetch("/api/v1/agent/status");
         const pill = document.getElementById("td-agent-pill");
-        if (pill) pill.className = "pill mono " + (st.online ? "pill-live" : "pill-warn");
-        setElText("td-agent-lbl", st.online ? "AGENT WORKER: ONLINE" : "AGENT WORKER: STANDBY");
-        setElText("td-agent-last", "Queue: " + (st.queue_depth || 0) + " | Active: " + (st.active_tasks || 0) + " | Done: " + ((st.counts_by_state && st.counts_by_state.COMPLETED) || 0));
+        if (pill) pill.className = "tag mono " + (st.online ? "tag-live" : "tag-warn");
+        setElText("td-agent-lbl", st.online ? "AGENT: ONLINE" : "AGENT: STANDBY");
+        setElText("td-agent-last", "Q:" + (st.queue_depth || 0) + " A:" + (st.active_tasks || 0) + " Done:" + ((st.counts_by_state && st.counts_by_state.COMPLETED) || 0));
       } catch (_) {}
     }
 
     async function dispatchQuickAgentGoal() {
       const inp = document.getElementById("td-agent-goal");
       const goal = (inp?.value || "").trim();
-      if (goal.length < 3) { toast("Enter an objective for the autonomous agent.", "warn"); return; }
+      if (goal.length < 3) { toast("Enter an objective for the agent.", "warn"); return; }
       try {
         const res = await apiFetch("/api/v1/agent/tasks", {
           method: "POST",
@@ -1758,7 +2208,7 @@
           body: JSON.stringify({ objective: goal, use_mock: false }),
         });
         if (inp) inp.value = "";
-        toast("Queued autonomous task " + res.task_id + " (open Agent Console for live SSE trace).", "ok");
+        toast("Dispatched task " + res.task_id, "ok");
         updateAgentBar();
       } catch (err) {
         toast("Agent dispatch failed: " + err.message, "err");
@@ -1766,16 +2216,29 @@
     }
 
     function initDashboard() {
+      const tokEl = document.getElementById("api-token-input");
+      if (tokEl) {
+        const savedTok = sessionStorage.getItem("aq_api_token") || "";
+        if (savedTok && !tokEl.value) tokEl.value = savedTok;
+        tokEl.addEventListener("input", () => sessionStorage.setItem("aq_api_token", tokEl.value.trim()));
+      }
       updateStatus();
       updateAgentBar();
       updateLogStream();
       loadMarketQuotes();
+      loadMarketHistoryChart();
+      loadAutonomousStrategyMatrix();
+      loadAnalytics();
+      loadHoldings();
       loadOrders();
       loadRiskConfig();
-      setInterval(updateStatus, 5000);
-      setInterval(updateAgentBar, 6000);
-      setInterval(updateLogStream, 3500);
-      setInterval(loadMarketQuotes, 20000);
+
+      setInterval(updateStatus, 6000);
+      setInterval(updateAgentBar, 8000);
+      setInterval(updateLogStream, 4000);
+      setInterval(loadMarketQuotes, 25000);
+      setInterval(loadAnalytics, 20000);
+      setInterval(() => loadAutonomousStrategyMatrix(false), 60000);
     }
 
     if (document.readyState === "loading") {

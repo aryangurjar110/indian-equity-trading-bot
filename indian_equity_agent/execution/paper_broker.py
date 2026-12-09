@@ -16,6 +16,7 @@ from ..core.models import (
     OrderStatus,
     PortfolioState,
     Position,
+    ProductType,
 )
 from ..market_data.calendar import IndianMarketCalendar
 from .base_broker import BaseBroker
@@ -77,14 +78,28 @@ class PaperBroker(BaseBroker):
             fill_price = round(order.price * (1.0 - self.slippage_pct), 2)
 
         order_val = order.quantity * fill_price
+        existing_pos = self.positions.get(order.symbol)
 
-        # Check cash adequacy
-        if order.side == OrderSide.BUY and self.cash < order_val:
+        # Check cash/margin adequacy (distinguishing position exits from new long/short exposure)
+        is_closing_short = bool(existing_pos and existing_pos.quantity < 0 and order.side == OrderSide.BUY)
+        is_opening_short = bool((not existing_pos or existing_pos.quantity == 0) and order.side == OrderSide.SELL)
+        if order.side == OrderSide.BUY and not is_closing_short and self.cash < order_val:
             order.status = OrderStatus.REJECTED
             order.rejection_reason = f"Insufficient cash in paper broker: Need ₹{order_val:.2f}, Have ₹{self.cash:.2f}"
             self.orders[order.order_id] = order
             logger.warning(f"Paper order {order.order_id} rejected: {order.rejection_reason}")
             return order
+        if is_opening_short:
+            leverage = 5.0 if order.product == ProductType.MIS else 1.0
+            required_margin = round(order_val / leverage, 2)
+            if self.cash < required_margin:
+                order.status = OrderStatus.REJECTED
+                order.rejection_reason = (
+                    f"Insufficient short margin in paper broker: Need ₹{required_margin:.2f}, Have ₹{self.cash:.2f}"
+                )
+                self.orders[order.order_id] = order
+                logger.warning(f"Paper short order {order.order_id} rejected: {order.rejection_reason}")
+                return order
 
         # Execute fill
         order.status = OrderStatus.FILLED
@@ -94,7 +109,6 @@ class PaperBroker(BaseBroker):
         self.orders[order.order_id] = order
 
         # Position and cash updates
-        existing_pos = self.positions.get(order.symbol)
 
         if not existing_pos or existing_pos.quantity == 0:
             # Opening new position

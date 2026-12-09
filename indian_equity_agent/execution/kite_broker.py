@@ -85,7 +85,7 @@ class KiteConnectBroker(BaseBroker):
         margins = self._request("GET", "user/margins")
         equity_margins = margins.get("equity", {})
         available_cash = float(equity_margins.get("available", {}).get("cash", 0.0))
-        net_equity = float(equity_margins.get("net", 0.0))
+        _net_equity = float(equity_margins.get("net", 0.0))
 
         positions_data = self.get_positions()
         total_pos_val = sum(p.position_value for p in positions_data.values())

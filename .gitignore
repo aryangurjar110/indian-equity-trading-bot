@@ -18,6 +18,7 @@ data/.groww_credentials.enc
 data/trader_state.json
 data/execution_orders.json
 data/groww_portfolio_cache.json
+data/balance_history.json
 mlruns/
 mlflow.db
 .coverage

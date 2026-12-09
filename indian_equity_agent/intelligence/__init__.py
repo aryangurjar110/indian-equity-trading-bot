@@ -11,9 +11,7 @@ import hashlib
 import re
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
-
-import numpy as np
+from typing import Dict, List, Optional, Tuple
 
 from apexquant.intelligence import (
     ENTITY_PATTERNS as ENTITY_ALIAS_MAP,

@@ -28,6 +28,7 @@ from ..execution.paper_broker import PaperBroker
 from ..indicators.price_action import extract_features
 from ..monitoring.exit_manager import ExitManager
 from ..risk.engine import RiskEngine
+from ..risk.kill_switch import KillSwitch
 from ..strategies.base import BaseStrategy
 from .metrics import calculate_performance_metrics
 
@@ -101,7 +102,8 @@ class BacktestEngine:
             return {"error": f"Insufficient bars ({len(bars)}) for backtesting."}
 
         broker = PaperBroker(initial_capital=self.initial_capital, slippage_pct=self.slippage_pct)
-        risk_engine = RiskEngine()
+        # Historical simulation must NEVER read or mutate production data/kill_switch_state.json
+        risk_engine = RiskEngine(kill_switch=KillSwitch(persist=False))
         exit_manager = ExitManager()
 
         records = [b.model_dump() for b in bars]
@@ -253,8 +255,11 @@ class BacktestEngine:
             if self.cost_multiplier != 1.0 and "raw_total_charges" in f_costs:
                 broker.cash -= round(f_costs["total_charges"] - f_costs["raw_total_charges"], 2)
             trade_logs.append(f_costs)
-            equity_curve.append(broker.get_portfolio_state().total_portfolio_value)
-            benchmark_curve.append(benchmark_curve[-1])
+            if equity_curve:
+                equity_curve[-1] = round(float(broker.get_portfolio_state().total_portfolio_value), 2)
+            else:
+                equity_curve.append(broker.get_portfolio_state().total_portfolio_value)
+                benchmark_curve.append(benchmark_curve[-1])
 
         metrics = calculate_performance_metrics(
             equity_curve=equity_curve,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import shutil
 import subprocess
 import uuid
 from datetime import datetime, timezone
@@ -16,9 +17,12 @@ logger = logging.getLogger("indian_equity_agent.research.experiments")
 
 
 def _get_git_commit_hash() -> str:
+    git_bin = shutil.which("git")
+    if not git_bin:
+        return "unavailable"
     try:
-        res = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
+        res = subprocess.run(  # noqa: S603
+            [git_bin, "rev-parse", "--short", "HEAD"],
             cwd=settings.project_root,
             capture_output=True,
             text=True,
@@ -27,8 +31,8 @@ def _get_git_commit_hash() -> str:
         )
         if res.returncode == 0 and res.stdout.strip():
             return res.stdout.strip()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Git commit hash unavailable: %s", exc)
     return "unavailable"
 
 

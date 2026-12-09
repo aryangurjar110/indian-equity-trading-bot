@@ -16,6 +16,7 @@ ApexQuant combines unit, integration, statistical differential (`scipy` / `stats
 | `tests/test_apexquant_phase6.py` | Subsidiary/sector entity resolution, TF-cosine event novelty detection, causal analog filtering, primary vs secondary sentiment disagreement |
 | `tests/test_apexquant_phase7.py` | 12-section sanitized HTML workstation verification, XSS `esc()` presence, V2 research endpoints (`/market-observatory`, `/statistics/series`, `/health`, `/reports`), `verify_api_access` enforcement across all `POST` routes |
 | `tests/test_apexquant_phase8_hypothesis.py` | Hypothesis property tests (`40+` shrunken examples per invariant) for statutory tax arithmetic, symbol idempotency, zero-weight flat equity invariance, and split OHLC preservation |
+| `tests/test_audit_regression_fixes.py` | Regression proof suite (`13` cases) for every confirmed audit fix: cache isolation, PRNG/NSE-hour isolation, PIT event tz alignment, lazy GenAI client, OOS Platt calibration, causal K-Means, final BT bar parity, paper short margin, `KillSwitch` isolation, `^NSEI` formatting, `VWAP` feature parity, non-loopback auth & UI epistemic boundaries |
 | `indian_equity_agent/tests/test_*.py` | Core broker adapters, statutory fee calculator invariants, risk engine rules, technical indicators, exit manager, audit logger, and legacy trader service |
 
 ---
@@ -23,10 +24,10 @@ ApexQuant combines unit, integration, statistical differential (`scipy` / `stats
 ## 2. Static & Security Verification Gates
 
 ```bash
-ruff check src indian_equity_agent
-mypy src indian_equity_agent
+ruff check src indian_equity_agent tests benchmarks scripts
+mypy --check-untyped-defs src indian_equity_agent
 bandit -c pyproject.toml -ll -r src indian_equity_agent
-pytest tests indian_equity_agent/tests -v --cov=src/apexquant --cov=indian_equity_agent --cov-report=term-missing
+pytest tests indian_equity_agent/tests --cov=src/apexquant --cov=indian_equity_agent --cov-report=term-missing -v
 ```
 
 ### Windows Sandbox Note

@@ -44,7 +44,7 @@ def test_strategy_evolution_engine(tmp_path):
     assert initial_trend_weight > 0
 
     # Record winning trades
-    for i in range(5):
+    for _i in range(5):
         engine.record_completed_trade(
             symbol="RELIANCE",
             strategy_key="trend_following",
@@ -65,7 +65,7 @@ def test_strategy_evolution_engine(tmp_path):
     assert mult >= 1.0
 
     # Record consecutive losses on another strategy
-    for i in range(5):
+    for _i in range(5):
         engine.record_completed_trade(
             symbol="INFY",
             strategy_key="mean_reversion",

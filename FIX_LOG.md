@@ -1,0 +1,31 @@
+# APEXQUANT NSE — Complete Engineering & Research Fix Log
+
+**Improvement Branch:** `audit/deep-research-upgrade` (from `main` @ `417d9d4`)  
+**Scope:** Every change verified by automated regression tests (`tests/test_audit_regression_fixes.py`), static checks (`ruff`, `mypy --check-untyped-defs`, `bandit`), and executed benchmarks.
+
+---
+
+## Verified Commit & Remediation History
+
+| ID | Defect / Gap Fixed | File(s) Modified | Commit | Proving Verification |
+| :--- | :--- | :--- | :--- | :--- |
+| `FIX-01` | **Platt Calibration In-Sample Leakage**: `QuantModelRegistry.train_and_evaluate_chronological` evaluated classification & calibration metrics across all `X_val` rows including `[:half]` used to fit `PlattProbabilityCalibrator`. Now evaluates calibrated classification/calibration and permutation importance strictly on holdout `[half:]` and records `eval_sample_count` + `raw_full_val_roc_auc`. | `indian_equity_agent/models/__init__.py` | `3ce218a` | `test_platt_calibration_evaluates_strictly_out_of_sample_holdout` |
+| `FIX-02` | **OHLCV Cache Window Collision**: `YFinanceSource.get_historical_bars` keyed cache only by `(symbol, interval)`, ignoring `start_date`, `end_date`, and `limit`. Added full `(formatted_symbol, interval, start_key, end_key, limit)` key tuple. | `indian_equity_agent/market_data/yfinance_source.py` | `4ed4412` | `test_yfinance_cache_key_isolates_date_windows_and_limits` |
+| `FIX-03` | **`MockMarketDataSource` RNG Mutation & Session Bugs**: Eliminated global `random.seed()` side effects via isolated `self._rng = random.Random(seed)`, normalized `.NS`/`.BO` price anchor lookup, expanded date lookback for large `limit`, and enforced `09:15..15:30 IST` on intraday synthetic bars. | `indian_equity_agent/market_data/mock_live_source.py` | `4ed4412` | `test_mock_source_rng_isolation_symbol_anchor_limit_and_nse_hours` |
+| `FIX-04` | **Point-in-Time Event Alignment Inconsistency**: Routed `bar_ts` through `_to_ns_epoch` with explicit `.as_unit("ns")` conversion and UTC-to-IST normalization when matching aware `MarketEventRecord` objects against tz-naive bar indexes. | `src/apexquant/features/events.py` | `4ed4412` | `test_pit_events_tz_naive_and_aware_alignment` |
+| `FIX-05` | **K-Means Global Scaling Leakage**: Added causal `fit_kmeans_regimes` and `predict_kmeans_causal` separating training scaler/centroids from OOS evaluation with deterministic norm ordering. | `indian_equity_agent/regimes/__init__.py` | `3ce218a` | `test_kmeans_causal_out_of_sample_invariance` |
+| `FIX-06a` | **Duplicate Final Benchmark Bar in `BacktestEngine`**: Updated final forced-exit portfolio equity in-place on `equity_curve[-1]` instead of appending an extra duplicate `benchmark_curve[-1]` zero-return bar. | `indian_equity_agent/backtest/engine.py` | `3ce218a` | `test_backtest_no_duplicate_final_benchmark_bar` |
+| `FIX-06b` | **`VWAPReversionStrategy` `O(N^2)` Recomputation**: Reused precomputed causal feature columns when present (measured **24.69x** speedup on 400-bar backtest: `5.4270s` -> `0.2198s`, peak heap `1.49 MB` -> `1.13 MB`). | `indian_equity_agent/strategies/vwap_reversion.py` | `ef5042f` | `test_vwap_causal_precomputed_feature_parity` |
+| `FIX-07` | **Missing Paper Short Margin Check**: Added MIS/CNC opening-short margin check inside `PaperBroker.place_order` before execution while preserving valid short-closing `BUY` transitions. | `indian_equity_agent/execution/paper_broker.py` | `3ce218a` | `test_paper_broker_rejects_underfunded_short_orders` |
+| `FIX-08` | **Non-Loopback Write Auth & Hard Research Lock**: Added `check_write_origin_authorized` inside `RateLimitMiddleware` rejecting non-loopback `POST`/`PUT`/`PATCH`/`DELETE` when `APEXQUANT_API_TOKEN` is unset, plus `APEXQUANT_HARD_RESEARCH_LOCK` env lockout on `/api/trading/mode` and `/api/broker/groww/connect`. | `src/apexquant/api/security.py`, `indian_equity_agent/web/app.py` | `ef5042f` | `test_non_loopback_write_requires_api_token_and_hard_research_lock` |
+| `FIX-09` | **Ruff (48->0), Mypy (4->0), Lazy GenAI Init, & Updated CI Spec**: Replaced eager `genai.Client()` construction on module import with lazy initialization, skipped live RSS network requests when `use_mock_data=True`, resolved all 48 Ruff & 4 Mypy errors across `indian_equity_agent/`, and updated `docs/ci.workflow.template.yml` (note: local OAuth push lacks GitHub `workflow` scope to activate `.github/workflows/ci.yml` remotely). | Multiple legacy modules, `docs/ci.workflow.template.yml` | `4ed4412`, `ef5042f` | `ruff check ...`, `mypy --check-untyped-defs ...`, `test_gemini_analyst_lazy_client_init_avoids_import_stall` |
+| `FIX-10` | **Backtest `KillSwitch` Production State Poisoning**: Added `KillSwitch(persist=False)` and injected it into `BacktestEngine.run()` so simulated losses never read or corrupt `data/kill_switch_state.json`. | `indian_equity_agent/risk/kill_switch.py`, `indian_equity_agent/backtest/engine.py` | `82ae04d` | `test_backtest_engine_isolates_kill_switch_from_disk` |
+| `FIX-11` | **Index Ticker Suffix Bug (`^NSEI.NS`)**: Fixed `YFinanceSource._format_symbol` to preserve Yahoo index tickers starting with `^`. | `indian_equity_agent/market_data/yfinance_source.py` | `82ae04d` | `test_yfinance_preserves_index_caret_symbols` |
+| `FIX-12` | **UI Epistemic Separation Legends**: Added explicit 4-category epistemic legend (`Observed Historical Data`, `Estimated Model Outputs`, `Hypothetical Simulation Results`, `Synthetic Demonstration Data`) and non-execution boundary notices across `/research` and `/`. | `frontend/workstation.html`, `frontend/trading_dashboard.html` | `036827e` | `test_ui_displays_four_epistemic_categories_and_simulation_boundary` |
+
+---
+
+## Remaining Known Limitations
+
+- **Windows Loopback Socket Tests**: 4 legacy async / `TestClient` cases in `indian_equity_agent/tests/test_trader_service.py` hang in Windows `ProactorEventLoop._make_self_pipe` (`socket.accept`) under OS loopback socket isolation. All synchronous FastAPI/agent/AEE route logic is verified without loopback sockets.
+- **Free Data Survivorship & Fundamental Timestamps**: `yfinance` historical equity feeds lack delisted constituents and point-in-time historical fundamental filing dates (`DATA_INTEGRITY_REPORT.md`).

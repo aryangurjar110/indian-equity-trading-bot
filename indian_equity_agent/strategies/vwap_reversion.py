@@ -45,7 +45,11 @@ class VWAPReversionStrategy(BaseStrategy):
                 rationale="Insufficient historical data (< 20 bars)",
             )
 
-        features = extract_features(df)
+        features = (
+            df
+            if ("vwap" in df.columns and "bb_lower" in df.columns and "bb_upper" in df.columns)
+            else extract_features(df)
+        )
         snap = get_latest_feature_snapshot(features)
 
         close = snap.get("close", 0.0)

@@ -1,0 +1,28 @@
+{
+  "study_id": "APEXQUANT_STUDY_01",
+  "title": "Market Regime Detection and Statistical Feature Stability in Indian Equities",
+  "universe": ["RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "INFY.NS", "ICICIBANK.NS"],
+  "benchmark": "^NSEI",
+  "start_date": "2020-01-01",
+  "end_date": "2026-12-01",
+  "interval": "1d",
+  "horizon_bars": 5,
+  "purge_gap": 5,
+  "features": [
+    "ret_1",
+    "ret_5",
+    "ret_20",
+    "realized_vol_20",
+    "rolling_vol_60",
+    "parkinson_vol_20",
+    "garman_klass_vol_20",
+    "volume_z_20",
+    "drawdown_20",
+    "amihud_illiq_20",
+    "relative_strength_20",
+    "rolling_beta_60"
+  ],
+  "walk_forward_windows": [3, 5],
+  "seed": 42,
+  "allow_synthetic_fallback": true
+}

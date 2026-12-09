@@ -18,8 +18,12 @@ def _to_ns_epoch(ts: pd.Timestamp, ref_tz: object) -> int:
         t = t.tz_localize(ref_tz)  # type: ignore[arg-type]
     elif ref_tz is not None:
         t = t.tz_convert(ref_tz)  # type: ignore[arg-type]
-    else:
+    elif ref_tz is None and t.tzinfo is not None:
+        t = t.tz_convert("Asia/Kolkata").tz_localize(None)
+    elif ref_tz is None:
         t = t.tz_localize(None)
+    if hasattr(t, "as_unit"):
+        t = t.as_unit("ns")
     return int(t.value)
 
 
@@ -63,7 +67,7 @@ def attach_point_in_time_events(
     c_surp = np.full(n, np.nan, dtype=float)
 
     for i, bar_ts in enumerate(idx):
-        b_ns = int(pd.Timestamp(bar_ts).value)
+        b_ns = _to_ns_epoch(pd.Timestamp(bar_ts), idx_tz)
         # Window strictly in (b_ns - lb_ns, b_ns]
         hi = bisect_right(pub_ns, b_ns)
         lo = bisect_right(pub_ns, b_ns - lb_ns)

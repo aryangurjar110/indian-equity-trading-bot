@@ -8,7 +8,7 @@ with exact statutory rules for Long (Buy->Sell) and Short (Sell->Buy) positions.
 
 from __future__ import annotations
 
-from typing import Dict, Optional, Union
+from typing import Any, Dict, Optional, Union
 
 from ..config import settings
 from ..core.models import OrderSide, ProductType
@@ -30,7 +30,7 @@ class IndianCostCalculator:
         quantity: int,
         price: float,
         product: Union[ProductType, str] = ProductType.MIS,
-    ) -> Dict[str, float]:
+    ) -> Dict[str, Any]:
         """Computes exact statutory charges and brokerage for a single executed order leg.
 
         Args:

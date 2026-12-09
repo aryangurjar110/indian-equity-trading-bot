@@ -5,9 +5,12 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn indian_equity_agent.web.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/research/overview
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.0
+      - key: PYTHONPATH
+        value: src
       - key: RESEARCH_MODE
         value: "true"
       - key: ALLOW_LIVE_EXECUTION

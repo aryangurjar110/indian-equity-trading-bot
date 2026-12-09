@@ -9,7 +9,7 @@ Forward-Filtered Gaussian HMM, K-Means clustering, and Bayesian regime updates.
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 import numpy as np
 import pandas as pd
@@ -271,14 +271,15 @@ class MarketRegimeEngine:
             probs[t] = belief
         return probs
 
-    def kmeans_regimes(self, X: np.ndarray, k: int = 3, max_iter: int = 30) -> Dict[str, Any]:
-        """Deterministic seeded K-Means clustering on standardized regime features."""
-        arr = np.asarray(X, dtype=float)
+    def fit_kmeans_regimes(self, X_train: np.ndarray, k: int = 3, max_iter: int = 30) -> Dict[str, Any]:
+        """Fits deterministic K-Means standardization scaler and centroids strictly on X_train."""
+        arr = np.asarray(X_train, dtype=float)
         arr = arr[np.all(np.isfinite(arr), axis=1)]
         if len(arr) < k * 3:
             return {"error": "Insufficient rows for K-Means."}
         mu = np.mean(arr, axis=0)
-        sd = np.where(np.std(arr, axis=0) > 1e-9, np.std(arr, axis=0), 1.0)
+        sd_raw = np.std(arr, axis=0)
+        sd = np.where(sd_raw > 1e-9, sd_raw, 1.0)
         Z = (arr - mu) / sd
 
         rng = np.random.default_rng(self.random_seed)
@@ -294,4 +295,23 @@ class MarketRegimeEngine:
                 mask = labels == c
                 if np.any(mask):
                     centroids[c] = np.mean(Z[mask], axis=0)
-        return {"k": k, "mean": mu, "std": sd, "centroids": centroids, "labels": labels}
+
+        order = np.argsort(np.linalg.norm(centroids, axis=1))
+        remap = {int(old_idx): new_idx for new_idx, old_idx in enumerate(order)}
+        ordered_labels = np.array([remap[int(lbl)] for lbl in labels], dtype=int)
+        return {"k": k, "mean": mu, "std": sd, "centroids": centroids[order], "labels": ordered_labels}
+
+    @staticmethod
+    def predict_kmeans_causal(km_model: Dict[str, Any], X_obs: np.ndarray) -> np.ndarray:
+        """Assigns K-Means regime IDs using pre-fitted train scaler/centroids (zero future leakage)."""
+        if "error" in km_model:
+            return np.zeros(len(X_obs), dtype=int)
+        arr = np.asarray(X_obs, dtype=float)
+        Z = (arr - km_model["mean"]) / km_model["std"]
+        centroids = km_model["centroids"]
+        dists = np.linalg.norm(Z[:, None, :] - centroids[None, :, :], axis=2)
+        return np.argmin(dists, axis=1)
+
+    def kmeans_regimes(self, X: np.ndarray, k: int = 3, max_iter: int = 30) -> Dict[str, Any]:
+        """Single-window K-Means clustering wrapper (use fit_kmeans_regimes + predict_kmeans_causal for OOS)."""
+        return self.fit_kmeans_regimes(X_train=X, k=k, max_iter=max_iter)

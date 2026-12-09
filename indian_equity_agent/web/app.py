@@ -16,7 +16,6 @@ import os
 import time
 import uuid
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -210,7 +209,7 @@ class KillSwitchRequest(BaseModel):
 
 class StartTraderRequest(BaseModel):
     watchlist: Optional[List[str]] = None
-    strategy: Optional[str] = "trend_following"
+    strategy: Optional[str] = "auto"
     scan_interval: Optional[int] = 15
     max_loss_inr: Optional[float] = 5000.0
     target_profit_inr: Optional[float] = 10000.0
@@ -318,8 +317,8 @@ def get_status():
                         q = data_source.get_quote(pos.symbol)
                         if q and q.last_price > 0:
                             pos.current_price = q.last_price
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.debug("Live quote refresh skipped for %s: %s", pos.symbol, exc)
                 if pos.average_entry_price <= 0 and pos.current_price > 0:
                     pos.average_entry_price = pos.current_price
 
@@ -416,12 +415,57 @@ def get_status():
         profit_progress_pct = round(min(100.0, max(0.0, (daily_net_pnl / target_profit) * 100.0)), 1) if target_profit > 0 else 0.0
         profit_achieved = (daily_net_pnl >= target_profit) if target_profit > 0 else False
 
-        tot_val = max(0.0, round(portfolio.cash + total_unrealized_pnl + (wallet_info.get("used_margin", 0.0) if isinstance(wallet_info, dict) else 0.0), 2))
-
         holdings = shared_broker.get_holdings()
         holdings_val = round(sum(float(h.get("market_value", 0.0)) for h in holdings), 2)
-        groww_wallet = groww_broker.get_wallet_margins() if not isinstance(shared_broker, GrowwBroker) else wallet_info
         mode_now = _current_trading_mode()
+
+        if groww_broker.is_authenticated:
+            groww_holdings = holdings if isinstance(shared_broker, GrowwBroker) else groww_broker.get_holdings()
+            groww_holdings_val = round(sum(float(h.get("market_value", 0.0)) for h in groww_holdings), 2)
+            raw_gw_wallet = wallet_info if isinstance(shared_broker, GrowwBroker) else groww_broker.get_wallet_margins()
+            groww_wallet = dict(raw_gw_wallet) if isinstance(raw_gw_wallet, dict) else {}
+            gw_cash = float(groww_wallet.get("available_cash", 0.0))
+            gw_used = float(groww_wallet.get("used_margin", 0.0))
+            gw_coll = float(groww_wallet.get("collateral", 0.0))
+            gw_unreal = float(groww_wallet.get("unrealized_pnl", 0.0))
+            gw_trading_bal = round(float(groww_wallet.get("total_equity", gw_cash + gw_used + gw_coll + gw_unreal)), 2)
+            groww_wallet["holdings_value"] = groww_holdings_val
+            groww_wallet["holdings_count"] = len(groww_holdings)
+            groww_wallet["trading_balance"] = gw_trading_bal
+            groww_wallet["total_account_value"] = round(gw_trading_bal + groww_holdings_val, 2)
+        else:
+            groww_holdings = []
+            groww_holdings_val = 0.0
+            groww_wallet = dict(groww_broker.get_wallet_margins() or {})
+            groww_wallet.setdefault("holdings_value", 0.0)
+            groww_wallet.setdefault("holdings_count", 0)
+            groww_wallet.setdefault("trading_balance", 0.0)
+            groww_wallet.setdefault("total_account_value", 0.0)
+
+        if mode_now == "LIVE_GROWW" and isinstance(wallet_info, dict):
+            tot_val = round(float(groww_wallet.get("total_account_value", 0.0)), 2)
+        else:
+            tot_val = max(
+                0.0,
+                round(
+                    portfolio.cash
+                    + total_unrealized_pnl
+                    + holdings_val
+                    + (wallet_info.get("used_margin", 0.0) if isinstance(wallet_info, dict) else 0.0),
+                    2,
+                ),
+            )
+
+        trader_service.record_balance_snapshot(
+            cash=portfolio.cash,
+            total_equity=tot_val,
+            net_pnl=daily_net_pnl,
+            holdings_value=holdings_val,
+            mode=mode_now,
+            groww_connected=groww_broker.is_authenticated,
+            groww_cash=float(groww_wallet.get("available_cash", 0.0)),
+            groww_total=float(groww_wallet.get("total_account_value", 0.0)),
+        )
 
         res = {
             "timestamp_ist": now_ist.strftime("%Y-%m-%d %H:%M:%S IST"),
@@ -532,7 +576,7 @@ def get_status():
 @app.get("/api/debug-status")
 def debug_status():
     """Diagnostic endpoint to inspect individual status pipeline steps safely."""
-    steps: dict[str, Any] = {}
+    steps: Dict[str, Any] = {}
     try:
         steps["1_start"] = "ok"
         now_ist = IndianMarketCalendar.now_ist()
@@ -723,16 +767,24 @@ def save_settings(req: SettingsUpdateRequest):
 
 @app.get("/api/broker/groww/status")
 def get_groww_status():
-    """Returns real-time Groww session verification status, margins, and UCC without fake defaults."""
-    wallet = groww_broker.get_wallet_margins()
+    """Returns real-time Groww session verification status, margins, Demat holdings value, and UCC without fake defaults."""
+    wallet = dict(groww_broker.get_wallet_margins() or {})
+    connected = groww_broker.is_authenticated and wallet.get("status") == "CONNECTED"
+    groww_holdings = groww_broker.get_holdings() if connected else []
+    holdings_val = round(sum(float(h.get("market_value", 0.0)) for h in groww_holdings), 2)
+    trading_bal = round(float(wallet.get("total_equity", 0.0)), 2)
     return {
-        "connected": groww_broker.is_authenticated and wallet.get("status") == "CONNECTED",
+        "connected": connected,
         "status": wallet.get("status", "UNCONFIGURED"),
         "ucc": wallet.get("ucc", ""),
         "available_cash": wallet.get("available_cash", 0.0),
         "used_margin": wallet.get("used_margin", 0.0),
         "collateral": wallet.get("collateral", 0.0),
         "total_equity": wallet.get("total_equity", 0.0),
+        "trading_balance": trading_bal,
+        "holdings_value": holdings_val,
+        "holdings_count": len(groww_holdings),
+        "total_account_value": round(trading_bal + holdings_val, 2) if connected else 0.0,
         "daily_realized_pnl": wallet.get("daily_realized_pnl", 0.0),
         "unrealized_pnl": wallet.get("unrealized_pnl", 0.0),
         "message": wallet.get("message", ""),
@@ -782,7 +834,11 @@ def connect_groww_account(req: GrowwConnectRequest):
             f"Groww account verified cleanly via official API (UCC: {res.get('ucc') or 'Active'}).",
             "SUCCESS",
         )
-        if req.enable_live_trading and req.confirm_live_execution:
+        if (
+            req.enable_live_trading
+            and req.confirm_live_execution
+            and os.getenv("APEXQUANT_HARD_RESEARCH_LOCK", "").strip().lower() not in ("1", "true", "yes")
+        ):
             settings.research.research_mode = False
             settings.research.allow_live_execution = True
             settings.broker.broker_type = "groww"
@@ -873,6 +929,11 @@ async def set_trading_mode(req: TradingModeRequest):
         return {"status": "OK", "trading_mode": "PAPER", "allow_live_execution": False}
 
     if target == "live":
+        if os.getenv("APEXQUANT_HARD_RESEARCH_LOCK", "").strip().lower() in ("1", "true", "yes"):
+            raise HTTPException(
+                status_code=403,
+                detail="Live trading mode is permanently disabled by APEXQUANT_HARD_RESEARCH_LOCK.",
+            )
         if not req.confirm_live_execution:
             raise HTTPException(
                 status_code=400,
@@ -1073,7 +1134,7 @@ def update_risk_config(req: RiskConfigRequest):
 
 @app.get("/api/analytics")
 def get_performance_analytics():
-    """Returns genuine closed-trade analytics, cumulative P&L curve, and strategy attribution."""
+    """Returns genuine closed-trade analytics, observed balance snapshots, cumulative P&L curve, and strategy attribution."""
     evo = trader_service.evolution_engine
     summary = evo.get_evolution_summary()
     trades = [t.model_dump() for t in evo.trades_history]
@@ -1102,7 +1163,109 @@ def get_performance_analytics():
         "strategies": summary.get("strategies", {}),
         "recent_trades": summary.get("recent_trades", []),
         "equity_curve": curve,
+        "balance_history": list(trader_service.balance_history),
     }
+
+
+@app.get("/api/market/history")
+def get_market_history(symbol: str = "^NSEI", period: str = "6mo", interval: str = "1d"):
+    """Fetches genuine historical OHLCV, causal EMAs, realized volatility, and autonomous regime assignment."""
+    import math
+    from datetime import timedelta
+
+    import numpy as np
+    import pandas as pd
+
+    period_days = {"1mo": 35, "3mo": 95, "6mo": 190, "1y": 370}.get(period, 190)
+    clean_interval = interval if interval in ("1d", "15m") else "1d"
+    if clean_interval == "15m":
+        period_days = min(period_days, 10)
+
+    sym_clean = symbol.strip().upper() or "^NSEI"
+    yf_sym = sym_clean if sym_clean.startswith("^") else format_nse_symbol(sym_clean)
+    end_dt = IndianMarketCalendar.now_ist()
+    start_dt = end_dt - timedelta(days=period_days)
+
+    try:
+        bars = data_source.get_historical_bars(yf_sym, start_date=start_dt, end_date=end_dt, interval=clean_interval)
+    except Exception as exc:
+        logger.warning("Historical series unavailable for %s: %s", yf_sym, exc)
+        bars = []
+
+    if not bars or len(bars) < 5:
+        return {
+            "status": "FEED_UNAVAILABLE",
+            "symbol": yf_sym,
+            "period": period,
+            "interval": clean_interval,
+            "bars_count": 0,
+            "timestamps": [],
+            "open": [],
+            "high": [],
+            "low": [],
+            "close": [],
+            "volume": [],
+            "ema_20": [],
+            "ema_50": [],
+            "realized_vol_20": [],
+            "auto_strategy": "UNAVAILABLE",
+            "rationale": "Real market feed unavailable.",
+        }
+
+    df = pd.DataFrame([b.model_dump() for b in bars]).set_index("timestamp")
+    closes = df["close"].astype(float)
+    ema_20 = closes.ewm(span=20, adjust=False).mean()
+    ema_50 = closes.ewm(span=50, adjust=False).mean()
+    log_rets = np.log(closes / closes.shift(1))
+    ppy = 252.0 if clean_interval == "1d" else 252.0 * 25.0
+    rvol = log_rets.rolling(20, min_periods=5).std() * math.sqrt(ppy) * 100.0
+
+    auto_strategy = trader_service.current_strategy_label or "Autonomous Regime-Adaptive Intelligence"
+    rationale = "Autonomous regime analyzer pending minimum 25 bars"
+    regime_label = "INSUFFICIENT_BARS"
+    if len(df) >= 25:
+        try:
+            _strat, auto_strategy, rationale = trader_service.select_intelligent_strategy(yf_sym, df)
+            regs = trader_service.regime_engine.classify_series_chronological(df, symbol=yf_sym)
+            if regs:
+                rl = regs[-1]
+                regime_label = str(rl.regime_label)
+        except Exception as exc:
+            logger.debug("History strategy analysis notice for %s: %s", yf_sym, exc)
+
+    first_close = float(closes.iloc[0])
+    last_close = float(closes.iloc[-1])
+    period_ret = ((last_close / first_close) - 1.0) * 100.0 if first_close > 0 else 0.0
+
+    fmt_str = "%Y-%m-%d" if clean_interval == "1d" else "%m-%d %H:%M"
+    return {
+        "status": "OK",
+        "data_source_type": "OBSERVED_MARKET_DATA",
+        "symbol": yf_sym,
+        "period": period,
+        "interval": clean_interval,
+        "bars_count": len(bars),
+        "latest_close": round(last_close, 2),
+        "period_return_pct": round(period_ret, 2),
+        "regime_label": regime_label,
+        "auto_strategy": auto_strategy,
+        "rationale": rationale,
+        "timestamps": [ts.strftime(fmt_str) for ts in df.index],
+        "open": [round(float(x), 2) for x in df["open"]],
+        "high": [round(float(x), 2) for x in df["high"]],
+        "low": [round(float(x), 2) for x in df["low"]],
+        "close": [round(float(x), 2) for x in closes],
+        "volume": [int(x) for x in df["volume"]],
+        "ema_20": [round(float(x), 2) for x in ema_20],
+        "ema_50": [round(float(x), 2) for x in ema_50],
+        "realized_vol_20": [round(float(x), 2) if pd.notna(x) else None for x in rvol],
+    }
+
+
+@app.get("/api/strategy/autonomous")
+def get_autonomous_strategy_matrix(refresh: bool = False):
+    """Returns non-manual regime detection, per-symbol autonomous strategy picks, and dynamic evolution weights."""
+    return trader_service.evaluate_autonomous_regime_allocations(force_refresh=refresh)
 
 
 @app.post("/api/kill-switch", dependencies=[Depends(_verify_api_access)])

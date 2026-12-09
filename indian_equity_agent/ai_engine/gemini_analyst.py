@@ -32,17 +32,24 @@ class GeminiMarketAnalyst:
         self.api_key = api_key if api_key is not None else settings.ai.api_key
         self.model_name = model_name or settings.ai.model_name
         self.timeout = timeout
-        self._client = None
+        self._client: Any = None
+        self._client_init_attempted = False
 
-        if self.api_key:
-            try:
-                from google import genai
-                self._client = genai.Client(api_key=self.api_key)
-            except Exception as e:
-                logger.warning(f"Could not initialize Google GenAI client: {e}. Running in fallback mode.")
-                self._client = None
-        else:
+        if not self.api_key:
             logger.info("GEMINI_API_KEY not configured. Running AI engine in deterministic fallback mode.")
+
+    def _ensure_client(self):
+        """Lazily instantiates Google GenAI client on demand rather than slowing app imports."""
+        if self._client is not None or self._client_init_attempted or not self.api_key:
+            return self._client
+        self._client_init_attempted = True
+        try:
+            from google import genai
+            self._client = genai.Client(api_key=self.api_key)
+        except Exception as e:
+            logger.warning(f"Could not initialize Google GenAI client: {e}. Running in fallback mode.")
+            self._client = None
+        return self._client
 
     def _fallback_decision(self, symbol: str, reason: str) -> AIAnalysisOutput:
         """Returns safe default 'HOLD' state when AI is unavailable, times out, or fails."""
@@ -63,7 +70,8 @@ class GeminiMarketAnalyst:
         proposed_signal: Optional[StrategySignal] = None,
     ) -> AIAnalysisOutput:
         """Analyzes technical snapshot using Gemini with structured output validation."""
-        if not self._client or not self.api_key:
+        client = self._ensure_client()
+        if not client or not self.api_key:
             return self._fallback_decision(symbol, "API key not configured or client initialization failed")
 
         proposed_action = proposed_signal.action if proposed_signal else "NONE"
@@ -102,7 +110,7 @@ class GeminiMarketAnalyst:
             try:
                 from google.genai import types
 
-                response = self._client.models.generate_content(
+                response = client.models.generate_content(
                     model=self.model_name,
                     contents=prompt,
                     config=types.GenerateContentConfig(

@@ -19,7 +19,7 @@ class MockMarketDataSource(MarketDataSource):
     """Generates synthetic realistic Indian equity price action."""
 
     def __init__(self, seed: int = 42):
-        random.seed(seed)
+        self._rng = random.Random(seed)  # noqa: S311 - deterministic synthetic seed for offline simulation
         self.instruments: Dict[str, Instrument] = {
             "RELIANCE": Instrument(symbol="RELIANCE", exchange="NSE", upper_circuit=3400.0, lower_circuit=2400.0),
             "TCS": Instrument(symbol="TCS", exchange="NSE", upper_circuit=4600.0, lower_circuit=3200.0),
@@ -44,14 +44,22 @@ class MockMarketDataSource(MarketDataSource):
     ) -> List[Bar]:
         """Generates synthetic historical bars using geometric random walk."""
         bars: List[Bar] = []
-        base_price = self.current_prices.get(symbol, 1000.0)
+        clean_sym = symbol.upper().removesuffix(".NS").removesuffix(".BO")
+        base_price = self.current_prices.get(symbol, self.current_prices.get(clean_sym, 1000.0))
         curr_price = base_price
-        
-        step_minutes = 15 if interval == "15m" else 1440
+
+        step_minutes = {"5m": 5, "15m": 15, "1h": 60}.get(interval, 1440)
         if end_date is None:
             end_date = IndianMarketCalendar.now_ist()
         if start_date is None:
-            days_back = 7 if limit and limit <= 5 else 30
+            if limit and limit > 15:
+                if step_minutes >= 1440:
+                    days_back = max(30, int(limit * 1.65) + 10)
+                else:
+                    bars_per_day = max(1, int(375 / step_minutes))
+                    days_back = max(30, int((limit / bars_per_day) * 1.65) + 10)
+            else:
+                days_back = 7 if limit and limit <= 5 else 30
             start_date = end_date - timedelta(days=days_back)
 
         curr_dt = IndianMarketCalendar.to_ist(start_date)
@@ -59,15 +67,19 @@ class MockMarketDataSource(MarketDataSource):
 
         while curr_dt <= end_dt:
             # Only generate for valid trading hours (09:15 - 15:30)
-            if IndianMarketCalendar.is_trading_day(curr_dt):
+            in_session = True
+            if step_minutes < 1440:
+                mins = curr_dt.hour * 60 + curr_dt.minute
+                in_session = (9 * 60 + 15) <= mins <= (15 * 60 + 30)
+            if IndianMarketCalendar.is_trading_day(curr_dt) and in_session:
                 drift = 0.0001
                 vol = 0.004
-                ret = random.gauss(drift, vol)
+                ret = self._rng.gauss(drift, vol)
                 open_p = curr_price
                 close_p = round(open_p * (1.0 + ret), 2)
-                high_p = round(max(open_p, close_p) * (1.0 + abs(random.gauss(0, 0.002))), 2)
-                low_p = round(min(open_p, close_p) * (1.0 - abs(random.gauss(0, 0.002))), 2)
-                vol_val = int(random.uniform(5000, 50000))
+                high_p = round(max(open_p, close_p) * (1.0 + abs(self._rng.gauss(0, 0.002))), 2)
+                low_p = round(min(open_p, close_p) * (1.0 - abs(self._rng.gauss(0, 0.002))), 2)
+                vol_val = int(self._rng.uniform(5000, 50000))
 
                 bar = Bar(
                     symbol=symbol,

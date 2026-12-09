@@ -8,17 +8,15 @@ and persistent model version tracking.
 
 from __future__ import annotations
 
-import json
 import math
 import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
-from ..config import settings
 from ..core.research_models import ModelArtifactMetadata
 from ..storage import MetadataStore
 from .evaluation import ModelEvaluator
@@ -126,7 +124,7 @@ class RidgeLinearModel(BaseQuantModel):
         return self.bias + Z @ self.weights
 
     def feature_weights(self) -> Dict[str, float]:
-        return {nm: round(float(w), 6) for nm, w in zip(self.feature_names, self.weights)}
+        return {nm: round(float(w), 6) for nm, w in zip(self.feature_names, self.weights, strict=False)}
 
 
 class LogisticRegressionModel(BaseQuantModel):
@@ -166,7 +164,7 @@ class LogisticRegressionModel(BaseQuantModel):
         return 1.0 / (1.0 + np.exp(-logits))
 
     def feature_weights(self) -> Dict[str, float]:
-        return {nm: round(float(w), 6) for nm, w in zip(self.feature_names, self.weights)}
+        return {nm: round(float(w), 6) for nm, w in zip(self.feature_names, self.weights, strict=False)}
 
 
 class _DecisionStump:
@@ -376,15 +374,22 @@ class QuantModelRegistry:
 
         calibrator: Optional[PlattProbabilityCalibrator] = None
         eval_pred = raw_val_pred
+        base_eval_pred = base_val_pred
+        X_eval = X_val
+        y_eval = y_val
         if model.task_type == "classification" and calibrate_probs and len(X_val) >= 20:
-            # Fit Platt scaling on first half of validation fold, evaluate on second half (strictly causal)
+            # Fit Platt scaling on first half of validation fold, evaluate strictly out-of-sample on second half
             half = len(X_val) // 2
             calibrator = PlattProbabilityCalibrator().fit(raw_val_pred[:half], np.asarray(y_val)[:half])
-            eval_pred = calibrator.transform(raw_val_pred)
+            X_eval = X_val.iloc[half:] if hasattr(X_val, "iloc") else X_val[half:]
+            y_eval = y_val.iloc[half:] if hasattr(y_val, "iloc") else y_val[half:]
+            eval_pred = calibrator.transform(raw_val_pred[half:])
+            base_eval_pred = base_val_pred[half:]
 
         if model.task_type == "classification":
-            metrics = ModelEvaluator.classification_metrics(y_val, eval_pred)
-            base_metrics = ModelEvaluator.classification_metrics(y_val, base_val_pred)
+            metrics = ModelEvaluator.classification_metrics(y_eval, eval_pred)
+            base_metrics = ModelEvaluator.classification_metrics(y_eval, base_eval_pred)
+            raw_full_metrics = ModelEvaluator.classification_metrics(y_val, raw_val_pred)
             scalar_metrics = {
                 k: float(v)
                 for k, v in metrics.items()
@@ -393,19 +398,21 @@ class QuantModelRegistry:
             scalar_metrics["baseline_roc_auc"] = base_metrics.get("roc_auc", 0.5)
             scalar_metrics["baseline_log_loss"] = base_metrics.get("log_loss", 0.693)
             scalar_metrics["auc_lift_over_baseline"] = round(scalar_metrics.get("roc_auc", 0.5) - scalar_metrics["baseline_roc_auc"], 4)
+            scalar_metrics["raw_full_val_roc_auc"] = float(raw_full_metrics.get("roc_auc", 0.5))
+            scalar_metrics["eval_sample_count"] = float(len(eval_pred))
             cal_metrics = {
                 "brier_score": metrics.get("brier_score", 0.25),
                 "ece": metrics.get("ece", 0.0),
                 "log_loss": metrics.get("log_loss", 0.693),
             }
         else:
-            metrics = ModelEvaluator.regression_metrics(y_val, eval_pred)
-            base_metrics = ModelEvaluator.regression_metrics(y_val, base_val_pred)
+            metrics = ModelEvaluator.regression_metrics(y_eval, eval_pred)
+            base_metrics = ModelEvaluator.regression_metrics(y_eval, base_eval_pred)
             scalar_metrics = dict(metrics)
             scalar_metrics["baseline_rmse"] = base_metrics.get("rmse", 0.0)
             cal_metrics = {}
 
-        feat_imp = self.compute_permutation_importance(model, X_val, y_val, seed=model.seed)
+        feat_imp = self.compute_permutation_importance(model, X_eval, y_eval, seed=model.seed)
         model_id = f"MDL_{model.model_family}_{uuid.uuid4().hex[:8]}"
         art_path: Optional[str] = None
         art_sha: Optional[str] = None

@@ -1,97 +1,151 @@
-# APEXQUANT — Quantitative Research and Indian Market Intelligence Infrastructure
+# APEXQUANT — Autonomous Quantitative Research, NSE Market Intelligence & Execution Workstation
 
-ApexQuant is an open-source modular quantitative research, market data validation, econometric hypothesis testing, model evaluation, and historical simulation platform focused on **Indian Equities (NSE/BSE)**.
+**ApexQuant** (`indian-equity-trading-bot`) is an open-source quantitative research platform, market data validation engine, econometric laboratory, and risk-gated execution workstation engineered for **Indian Equities (NSE / BSE)**.
 
-> **Epistemic Standard & Non-Execution Guarantee:**  
-> ApexQuant explicitly distinguishes **observed market data**, **statistical associations**, **model estimates**, **research hypotheses**, and **historical simulations**. Correlation never implies causation, model confidence scores are not guaranteed outcomes, backtests do not guarantee future returns, and real-money brokerage execution is disabled by default (`RESEARCH_MODE=true`, `ALLOW_LIVE_EXECUTION=false`, `BROKER_TYPE=paper`).
+- **Live Deployed Workstation (Render):** https://indian-equity-trading-bot.onrender.com/
+- **Research Laboratory (12 Sections):** https://indian-equity-trading-bot.onrender.com/research
+- **Autonomous AI Agent Console:** https://indian-equity-trading-bot.onrender.com/agent
+- **Autonomous Engineering (AEE) Console:** https://indian-equity-trading-bot.onrender.com/aee
+- **Interactive OpenAPI Reference:** https://indian-equity-trading-bot.onrender.com/docs
 
----
-
-## Architecture Overview
-
-ApexQuant V2 pairs a clean `src/apexquant/` research package with backward-compatible `indian_equity_agent/` adapters, a **Trading Desk & Groww Execution Console** (`/` — `frontend/trading_dashboard.html`), and a **12-view Research Workstation** (`/research` — `frontend/workstation.html`):
-
-| Subsystem | Location | Implemented Capabilities |
-| :--- | :--- | :--- |
-| **Core & Contracts** | [`src/apexquant/core/`](src/apexquant/core/) | Runtime-checkable `Protocol` interfaces, Pydantic v2 domain/research contracts, canonical NSE/BSE symbol normalizer, SHA-256 config/dataframe versioning, secret-redacting JSON logs |
-| **Indian Market Data & Storage** | [`src/apexquant/market/`](src/apexquant/market/), [`src/apexquant/data/`](src/apexquant/data/) | Split/bonus/dividend historical price adjusters, `PointInTimeUniverse` survivorship audits, jump-outlier & OHLC auditing, Parquet (`pyarrow`), DuckDB `read_parquet()`, SQLite & PostgreSQL dialect persistence |
-| **Event Intelligence & Features** | [`src/apexquant/intelligence/`](src/apexquant/intelligence/), [`src/apexquant/features/`](src/apexquant/features/) | 14-class financial taxonomy, subsidiary/sector entity resolution, TF-cosine novelty & causal historical analogs, primary-vs-secondary disagreement, `FeatureRegistry`, `O(N log E)` binary-search PIT event joins |
-| **Statistical Research & Regimes** | [`src/apexquant/research/`](src/apexquant/research/), [`indian_equity_agent/research/`](indian_equity_agent/research/) | Parametric/non-parametric tests cross-checked against `scipy`, Newey-West HAC & White HC3 OLS regressions, MacKinnon ADF & Engle-Granger cointegration, BH/Holm/Bonferroni multiple testing, Bayesian updating, Market-Model Event Studies, chronological HMM/GMM regimes |
-| **Model Laboratory** | [`src/apexquant/models/`](src/apexquant/models/), [`indian_equity_agent/models/`](indian_equity_agent/models/) | Baselines (`MajorityClass`, `HistoricalMean`), Ridge, L2 Logistic, pure-NumPy & `scikit-learn` HistGBM models, Platt calibration, PSI/KS drift, 1D partial dependence, tamper-evident SHA-256 JSON weight persistence |
-| **Event & Vectorized Simulation** | [`src/apexquant/backtesting/`](src/apexquant/backtesting/), [`indian_equity_agent/backtest/`](indian_equity_agent/backtest/) | Multi-asset `EventClock` + `MultiAssetPortfolioLedger` (cash dividends & split accounting), NSE/Groww statutory fees, `VectorizedPortfolioEngine` matrix sweeps, purged walk-forward splits |
-| **Deterministic Risk & Safeguards** | [`indian_equity_agent/risk/`](indian_equity_agent/risk/) | 12 non-bypassable rules including `ResearchExecutionGuardRule`, `DataFreshnessRule`, and fail-safe persistent `KillSwitch` |
-| **API Security, Trading Desk, Agent & Workstation UIs** | [`src/apexquant/agent/`](src/apexquant/agent/), [`src/apexquant/api/`](src/apexquant/api/), [`frontend/`](frontend/) | **Autonomous AI Orchestrator** (`DynamicPlanner`, 16-tool `ToolRegistry`, `SelfEvaluatorVerifier`, 5-tier SHA-256 memory, durable SQLite/Postgres worker & crash recovery, `/api/v1/agent/*` REST + SSE, `/agent` Command Centre), plus Fernet Groww credential vault, Trading Desk (`/`), Bearer auth, and `/research` workstation |
+> **Epistemic & Non-Execution Standard:**  
+> ApexQuant explicitly distinguishes **(1) Observed Historical Data** (`OBSERVED_MARKET_DATA`), **(2) Statistical Associations** (`STATISTICAL_ASSOCIATION`), **(3) Model Estimates** (`MODEL_ESTIMATE`), **(4) Hypothetical Simulations** (`HISTORICAL_SIMULATION`), and **(5) Synthetic Demo Data** (`SAMPLE_SYNTHETIC_DATA`).  
+> Correlation never implies causation, model probabilities are never presented as guaranteed outcomes, and real-money brokerage execution remains **disabled by default** (`RESEARCH_MODE=true`, `ALLOW_LIVE_EXECUTION=false`, `BROKER_TYPE=paper`).
 
 ---
 
-## System Quick Start
+## Key Capabilities
 
-### 1. Environment Configuration
-```bash
-cp indian_equity_agent/.env.example .env
+### 1. Autonomous Execution Desk (`/`) & Real Groww Sync
+- **Real Groww Balance & Demat Synchronization**: Connects through official `growwapi` SDK / TOTP / Daily Access Token credentials stored in a local Fernet-encrypted vault (`EncryptedCredentialVault`). Displays live **Available Cash, Used Margin, Collateral, Demat Holdings Value, and Total Account Value** distinctly from simulated Paper cash — even while execution remains safely locked in Paper Mode.
+- **Non-Manual Regime-Adaptive Strategy Selection**: Strategies are never picked blindly from a manual UI dropdown. `AutonomousTraderService` evaluates causal market features (`ADX`, `RSI-14`, `BB Width`, `VWAP` extension, volume surge), chronological volatility regimes (`^NSEI`), and `StrategyEvolutionEngine` closed-trade weights (`0.20x–2.50x`) to select automatically across **Trend Following**, **VWAP Institutional Reversion**, **Momentum Breakout**, **Mean Reversion**, and **Volatility Breakout**.
+- **Real Backend Telemetry Graphs**: Interactive SVG price/EMA(20/50)/volume charts (`/api/market/history`), watchlist daily return breadth bars (`/api/market/quotes`), observed account balance & closed-trade cumulative P&L curves (`/api/analytics`), and autonomous strategy allocation weights (`/api/strategy/autonomous`).
+- **12 Independent Deterministic Risk Rules**: `RiskEngine` sits outside strategy and LLM paths and enforces `EmergencyKillSwitchRule`, `ResearchExecutionGuardRule`, `MarketSessionRule` (`09:15–15:15 IST`), `DataFreshnessRule`, daily loss & drawdown ceilings, exposure caps, circuit-band checks, and Indian statutory friction (`STT`, stamp duty, NSE fees, GST, SEBI & IPFT levies).
+
+### 2. Quantitative Research Laboratory (`/research`)
+- **Point-in-Time Data Pipeline & Storage**: Historical OHLCV validation (OHLC order invariants, `>20%` jump detection, duplicate cleanup), split/bonus/dividend corporate-action accounting, `O(N log E)` binary-search PIT event alignment (`publication_timestamp <= bar_timestamp`), Parquet/DuckDB analytics, and PostgreSQL with explicit `sqlite_fallback` reporting.
+- **Econometrics & Market Regimes**: Pure-NumPy/`scipy`/`statsmodels`-verified Welch t-tests, Mann-Whitney U, Ljung-Box autocorrelation, White HC3 & Newey-West HAC OLS errors, MacKinnon ADF stationarity, Engle-Granger cointegration, Benjamini-Hochberg FDR multiple-testing correction, circular-block bootstrap, causal forward HMM filtering, Diagonal GMM, and causal K-Means.
+- **Model Laboratory & Chronological Simulation**: Baselines (`MajorityClassBaseline`, `HistoricalMeanBaseline`), Ridge, L2 Logistic Regression, Random Forest / Gradient Boosted / HistGBM trees with purged walk-forward splits, disjoint holdout Platt calibration, tamper-evident SHA-256 JSON artifacts (zero `pickle`), LEAN-inspired multi-asset `EventClock` + `VectorizedPortfolioEngine` parameter sweeps.
+
+### 3. Autonomous AI Orchestrator (`/agent`) & Engineering Engine (`/aee`)
+- **Agent Orchestrator (`src/apexquant/agent/`)**: Persistent SQLite WAL / PostgreSQL background worker, crash recovery, 16 Pydantic-typed tools, `SelfEvaluatorVerifier` epistemic checking, and 5-tier SHA-256 memory guarded by `AgentPolicyGuard`.
+- **AEE System (`src/apexquant/aee/`)**: Isolated Git worktree runner, static + quantitative anti-leakage auditor, automated pytest scorecard, and human-gated approval queue (`auto_activation_allowed=False`).
+
+---
+
+## System Architecture
+
+```text
++------------------------------------------------------------------------------------+
+|                   ApexQuant Workstation, Desk & Control APIs                       |
+|   frontend/trading_dashboard.html (/)  |  workstation.html (/research)             |
+|   agent_console.html (/agent)          |  aee_console.html (/aee)                  |
+|   FastAPI Security: Constant-Time Bearer Auth + RateLimitMiddleware + Origin Guard |
++------------------------------------------+-----------------------------------------+
+                                           |
+      +------------------------------------+------------------------------------+
+      v                                    v                                    v
++--------------------------+   +---------------------------+   +---------------------------+
+| Data & Event Layer       |   | Research & Model Engine   |   | Execution & Risk Layer    |
+|--------------------------|   |---------------------------|   |---------------------------|
+| src/apexquant/data/      |   | indian_equity_agent/      |   | indian_equity_agent/      |
+|  OHLC & jump auditor,    |   |  research/ (HAC, HC3,     |   |  execution/ (PaperBroker, |
+|  Parquet/DuckDB + SQL    |   |  ADF, BH FDR, EventStudy) |   |  GrowwBroker, CostCalc)   |
+| src/apexquant/market/    |   |  regimes/ (Forward HMM,   |   |  risk/ (12 veto rules,    |
+|  corporate actions,      |   |  GMM, causal K-Means)     |   |  persistent KillSwitch)   |
+|  PointInTimeUniverse     |   |  models/ (Baselines,      |   | src/apexquant/backtesting/|
+| src/apexquant/features/  |   |  Platt holdout, SHA-256)  |   |  EventClock, Ledger,      |
+|  causal tech & PIT events|   |  strategies/ (5 engines)  |   |  Vectorized sweeps        |
++--------------------------+   +---------------------------+   +---------------------------+
 ```
-By default, `RESEARCH_MODE=true`, `ALLOW_LIVE_EXECUTION=false`, and `BROKER_TYPE=paper`.
 
-### 2. Install Dependencies
-Core runtime & PaaS deployment dependencies:
+---
+
+## Flagship Empirical Research Study ([RESEARCH_STUDY.md](RESEARCH_STUDY.md))
+
+Evaluated on **real daily NSE observations (`2020-01-29` to `2026-11-23`, 8,435 panel rows)** across `^NSEI`, `RELIANCE.NS`, `TCS.NS`, `HDFCBANK.NS`, `INFY.NS`, and `ICICIBANK.NS` without look-ahead bias:
+
+| Question | Key Empirical Result (`OBSERVED_MARKET_DATA`) |
+| :--- | :--- |
+| **Q1. Regime Separability** | Causal 2-state HMM filtering separates future 5d annualized volatility out of sample: **21.80% High-Vol vs 10.95% Low-Vol** (Welch $t = 4.2002$, $p = 0.000471$, Hedges' $g = 1.6303$). |
+| **Q2. Feature Stability** | **11 of 12** technical & volatility features undergo statistically significant distribution shift across 2020–2023 vs 2023–2026 (`BH FDR < 0.05`), led by rolling 60d volatility (`PSI = 1.1127`) and Amihud illiquidity (`PSI = 1.0792`). |
+| **Q3–Q5. Baselines vs ML** | Out of sample (`n = 2,930`), **`MajorityClassBaseline` (`Log Loss = 0.6999`, `Brier = 0.2534`, `ROC-AUC = 0.5000`) outperformed** `LogisticL2` (`0.7047`, AUC `0.4976`), `RandomForest` (`0.7040`, AUC `0.4774`), and `GradientBoost` (`0.7043`, AUC `0.4798`), winning or tying **6 of 8** purged walk-forward folds. Net-of-cost `TrendFollowingStrategy` on `RELIANCE.NS` returned `-2.78%` vs `+181.73%` buy-and-hold after `₹3,609.08` statutory charges. |
+
+Reproduce anytime:
 ```bash
+python scripts/run_regime_feature_stability_study.py
+# Or force deterministic offline verification:
+python scripts/run_regime_feature_stability_study.py --offline-synthetic
+```
+
+---
+
+## Implementation Maturity Status
+
+| Component | Status | Notes / Limitations |
+| :--- | :---: | :--- |
+| **Core Schemas, Data Validation & Storage** | **Completed** | Strict Pydantic v2 contracts, OHLC/jump auditor, Parquet/DuckDB + PostgreSQL/`sqlite_fallback` |
+| **Econometrics, Regimes & Model Calibration** | **Completed** | Forward HMM, causal K-Means, holdout Platt scaling, SHA-256 model JSON (`zero pickle`) |
+| **Event & Vectorized Backtesting + 12-Rule Risk** | **Completed** | Isolated `KillSwitch(persist=False)` simulations, MIS/CNC short margin, statutory Indian tax engine |
+| **Trading Desk (`/`), Real Balance & Auto Strategy** | **Completed** | Institutional UI with real OHLCV/EMA/volume charts, non-manual autonomous selector & Groww sync |
+| **Autonomous AI Orchestrator (`/agent`) & AEE (`/aee`)** | **Experimental / Local** | Worker queue & worktree pipeline verified locally; LLM completions require `GEMINI_API_KEY` |
+| **Survivorship-Free NSE Panel & L1 Order Book** | **Planned / Future** | Free `yfinance` feeds omit delisted NSE tickers, historical PIT fundamental dates & L1 bid/ask quotes (`0.0`) |
+
+---
+
+## Quickstart: Local, Docker & Render
+
+### 1. Local Setup
+```bash
+git clone https://github.com/aryangurjar110/indian-equity-trading-bot.git
+cd indian-equity-trading-bot
 pip install -r requirements.txt
-```
-Full quantitative research & QA toolchain (`scipy`, `statsmodels`, `scikit-learn`, `duckdb`, `pyarrow`, `mlflow`, `polars`, `hypothesis`, `pytest-cov`, `ruff`, `mypy`, `bandit`):
-```bash
-pip install scipy statsmodels scikit-learn duckdb pyarrow mlflow polars pytest pytest-cov hypothesis ruff mypy bandit httpx
-```
 
-### 3. Start the Research Workstation & API
-```bash
+# Optional full quantitative research, statistics & QA stack:
+pip install scipy statsmodels scikit-learn duckdb pyarrow mlflow polars pytest pytest-cov hypothesis ruff mypy bandit httpx
+
+# Start server (fail-closed defaults: RESEARCH_MODE=true, BROKER_TYPE=paper)
 PYTHONPATH=src uvicorn indian_equity_agent.web.app:app --host 127.0.0.1 --port 8000
 ```
-Or via Docker Compose:
-```bash
-docker compose up --build
-```
-Endpoints & Services:
-- **Trading Desk & Groww Console**: `http://127.0.0.1:8000/` (and `/terminal`)
-- **Autonomous Agent Command Centre**: `http://127.0.0.1:8000/agent`
-- **12-Section Research Workstation**: `http://127.0.0.1:8000/research`
-- **OpenAPI Schema & Agent V1 API**: `http://127.0.0.1:8000/docs` and `/api/v1/agent/*`
-- **Standalone Agent Worker Process**: `PYTHONPATH=src python -m apexquant.agent.worker`
 
-### 4. Run Reproducible Research, Benchmarks & Verification Suite
+### 2. Render Deployment (`render.yaml`)
+The repository includes a ready [render.yaml](render.yaml) blueprint (`runtime: python`, `plan: free`, `healthCheckPath: /api/research/overview`, `RESEARCH_MODE=true`, `ALLOW_LIVE_EXECUTION=false`, `BROKER_TYPE=paper`):
+1. Connect GitHub repository `aryangurjar110/indian-equity-trading-bot` (`main` branch) to Render.
+2. **Remote Write Authentication (`APEXQUANT_API_TOKEN`)**: By security design (`src/apexquant/api/security.py`), non-loopback `POST`/`PUT`/`PATCH`/`DELETE` routes reject unauthenticated calls with `HTTP 401` unless `APEXQUANT_API_TOKEN` is configured in Render Environment Variables and pasted once into the **API Token** box on the Trading Desk header.
+3. Never commit `GEMINI_API_KEY`, `GROWW_API_KEY`, `GROWW_API_SECRET`, or `APEXQUANT_API_TOKEN` into Git.
+
+---
+
+## Verification, Testing & Benchmarks
+
+Latest verified execution results are tracked in [TEST_RESULTS.md](TEST_RESULTS.md):
+
 ```bash
+# Static analysis, strict type checking & security scan
+ruff check src indian_equity_agent tests benchmarks scripts
+mypy --check-untyped-defs src indian_equity_agent
+bandit -c pyproject.toml -ll -r src indian_equity_agent
+
+# Regression proof suite for audit, real Groww balance & autonomous UI invariants (15/15)
+pytest tests/test_audit_regression_fixes.py -v
+
+# Full pytest suite (151 passed, 4 Windows loopback socketpair cases deselected)
+pytest tests indian_equity_agent/tests -k "not start_stop and not fast_position and not market_timing_gate and not web_api_endpoints" --cov=src/apexquant --cov=indian_equity_agent --cov-report=term-missing -q
+
+# Reproducible computational benchmarks (50,000 rows: 65.08x vectorized sweep speedup)
 python benchmarks/benchmark_suite.py
-python benchmarks/benchmark_agent_suite.py
-python scripts/run_reproducible_study.py
-pytest tests indian_equity_agent/tests -v --cov=src/apexquant --cov=indian_equity_agent
 ```
 
-### Measured Benchmark Highlights (Windows 11, Python 3.12, 12 CPUs — see [`docs/BENCHMARK_REPORT.md`](docs/BENCHMARK_REPORT.md))
-- **Vectorized Matrix vs Event Loop (6 EMA grids x 600 bars)**: `0.0468s` vs `3.8225s` (`81.68x` speedup).
-- **DuckDB vs SQLite (`:memory:` SQL aggregation over 50k rows)**: `0.0763s` vs `1.0699s` (`14.0x` speedup).
-- **NumPy `(T x N)` matrix return/vol pipeline (50k rows)**: `0.0007s` vs `0.0636s` Pandas.
-
 ---
 
-## Cloud Deployment (Render)
+## Technical & Audit Documentation
 
-Configured via [`render.yaml`](render.yaml) in safe research non-execution mode:
-- **Live Web Application**: https://indian-equity-trading-bot.onrender.com
-- **Research Workstation**: https://indian-equity-trading-bot.onrender.com/research
-- **System Status**: https://indian-equity-trading-bot.onrender.com/api/status
-- **Research Health & Storage**: https://indian-equity-trading-bot.onrender.com/api/research/health
-
----
-
-## Documentation Suite
-
-- [`ARCHITECTURE.md`](ARCHITECTURE.md) — Target dual-layer layout, interfaces, and control invariants
-- [`docs/ARCHITECTURE_AUDIT.md`](docs/ARCHITECTURE_AUDIT.md) — Phase 0 baseline repository defect inventory
-- [`docs/BENCHMARK_REPORT.md`](docs/BENCHMARK_REPORT.md) — Hardware specs, throughput/SQL/backtest timings, and OOS baseline benchmarks
-- [`RESEARCH_METHODOLOGY.md`](RESEARCH_METHODOLOGY.md) — Statistical tests, HAC covariance, multiple-testing, and event studies
-- [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md) — Schemas, feature catalog, event taxonomy, and database tables
-- [`MODEL_CARD.md`](MODEL_CARD.md) — Baseline/ML models, calibration, explainability, and failure modes
-- [`RISK_AND_LIMITATIONS.md`](RISK_AND_LIMITATIONS.md) — Deterministic risk rules and free-feed/survivorship limitations
-- [`TESTING_STRATEGY.md`](TESTING_STRATEGY.md) — Multi-phase testing strategy, Hypothesis properties, and CI checks
-- [`SECURITY.md`](SECURITY.md) — Auth, rate-limiting, redaction, and safe default guarantees
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) & [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — Contribution workflow and standards
-- [`CHANGELOG.md`](CHANGELOG.md) — Version transformation log
+- [AUDIT_REPORT.md](AUDIT_REPORT.md) — Deep repository audit & 11 reproduced defect findings
+- [FIX_LOG.md](FIX_LOG.md) — Commit-linked history (`FIX-01`–`FIX-12`) & remaining gaps
+- [RESEARCH_STUDY.md](RESEARCH_STUDY.md) — Empirical NSE Regime & Feature Stability study (`2020–2026`)
+- [RESEARCH_METHODOLOGY.md](RESEARCH_METHODOLOGY.md) — Econometric standards, HAC errors & anti-leakage splits
+- [DATA_INTEGRITY_REPORT.md](DATA_INTEGRITY_REPORT.md) — PIT alignment, OHLC/jump auditing & survivorship gaps
+- [MODEL_EVALUATION_REPORT.md](MODEL_EVALUATION_REPORT.md) — OOS model vs baseline evaluation & drift diagnostics
+- [SECURITY_AUDIT.md](SECURITY_AUDIT.md) — API auth boundaries, secret isolation, execution locks & Bandit report
+- [TEST_RESULTS.md](TEST_RESULTS.md) — Executed suite counts, module coverage & static/benchmark checks
+- [ARCHITECTURE.md](ARCHITECTURE.md), [DATA_DICTIONARY.md](DATA_DICTIONARY.md), [MODEL_CARD.md](MODEL_CARD.md), [RISK_AND_LIMITATIONS.md](RISK_AND_LIMITATIONS.md), [TESTING_STRATEGY.md](TESTING_STRATEGY.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md)

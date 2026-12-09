@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
@@ -14,6 +15,8 @@ from ..core.models import Bar, Instrument, Tick
 from .base_source import MarketDataSource
 from .calendar import IndianMarketCalendar
 
+logger = logging.getLogger("indian_equity_agent.market_data.yfinance")
+
 
 class YFinanceSource(MarketDataSource):
     """Fetches NSE/BSE historical OHLCV data using yfinance."""
@@ -21,14 +24,14 @@ class YFinanceSource(MarketDataSource):
     def __init__(self, default_exchange: str = "NS", cache_ttl_seconds: int = 60):
         self.default_exchange = default_exchange
         self.cache_ttl_seconds = cache_ttl_seconds
-        self._bars_cache: Dict[Tuple[str, str], Tuple[float, List[Bar]]] = {}
+        self._bars_cache: Dict[Tuple[str, str, str, str, Optional[int]], Tuple[float, List[Bar]]] = {}
 
     def _format_symbol(self, symbol: str) -> str:
         """Ensures symbol has appropriate exchange suffix (default .NS)."""
         clean_sym = symbol.strip().upper()
-        if not clean_sym.endswith(".NS") and not clean_sym.endswith(".BO"):
-            return f"{clean_sym}.{self.default_exchange}"
-        return clean_sym
+        if clean_sym.startswith("^") or clean_sym.endswith(".NS") or clean_sym.endswith(".BO"):
+            return clean_sym
+        return f"{clean_sym}.{self.default_exchange}"
 
     def get_historical_bars(
         self,
@@ -41,12 +44,14 @@ class YFinanceSource(MarketDataSource):
     ) -> List[Bar]:
         """Fetch historical bars and convert to domain Bar models with fast TTL caching."""
         formatted_symbol = self._format_symbol(symbol)
-        cache_key = (formatted_symbol, interval)
+        start_key = start_date.isoformat() if isinstance(start_date, datetime) else str(start_date)
+        end_key = end_date.isoformat() if isinstance(end_date, datetime) else str(end_date)
+        cache_key = (formatted_symbol, interval, start_key, end_key, limit)
         now_ts = time.time()
 
         if cache_key in self._bars_cache:
             cached_time, cached_bars = self._bars_cache[cache_key]
-            if now_ts - cached_time < self.cache_ttl_seconds and len(cached_bars) >= 20:
+            if now_ts - cached_time < self.cache_ttl_seconds and (cached_bars or limit == 0):
                 if limit is not None and limit > 0:
                     return cached_bars[-limit:]
                 return cached_bars
@@ -83,8 +88,8 @@ class YFinanceSource(MarketDataSource):
                             volume=q.volume,
                         )
                     ]
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Quote fallback inside get_historical_bars failed for %s: %s", symbol, exc)
             return []
 
         # Handle multi-index columns if present
@@ -103,14 +108,14 @@ class YFinanceSource(MarketDataSource):
             try:
                 o = float(row["Open"])
                 h = float(row["High"])
-                l = float(row["Low"])
+                low_v = float(row["Low"])
                 c = float(row["Close"])
                 v = int(row["Volume"]) if not pd.isna(row["Volume"]) else 0
             except (KeyError, ValueError, TypeError):
                 continue
 
             # Basic NaN skip
-            if any(pd.isna([o, h, l, c])):
+            if any(pd.isna([o, h, low_v, c])):
                 continue
 
             bar = Bar(
@@ -118,7 +123,7 @@ class YFinanceSource(MarketDataSource):
                 timestamp=ts,
                 open=round(o, 2),
                 high=round(h, 2),
-                low=round(l, 2),
+                low=round(low_v, 2),
                 close=round(c, 2),
                 volume=v,
             )
@@ -156,8 +161,8 @@ class YFinanceSource(MarketDataSource):
                 if not hist.empty:
                     last_price = float(hist["Close"].iloc[-1])
                     vol = int(hist["Volume"].iloc[-1])
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("1m quote history lookup skipped for %s: %s", formatted_symbol, exc)
 
         if last_price <= 0:
             try:
@@ -165,8 +170,8 @@ class YFinanceSource(MarketDataSource):
                 if not hist.empty:
                     last_price = float(hist["Close"].iloc[-1])
                     vol = int(hist["Volume"].iloc[-1])
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("5d daily fallback lookup skipped for %s: %s", formatted_symbol, exc)
 
         if last_price <= 0:
             raise DataValidationError(f"Could not retrieve real-time quote for {symbol}")

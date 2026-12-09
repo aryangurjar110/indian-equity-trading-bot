@@ -67,7 +67,7 @@ def extract_features(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     c = df["close"]
     h = df["high"]
-    l = df["low"]
+    low_s = df["low"]
     v = df["volume"]
 
     # Moving Averages
@@ -77,7 +77,7 @@ def extract_features(df: pd.DataFrame) -> pd.DataFrame:
     df["ema_200"] = compute_ema(c, 200)
 
     # Volatility
-    df["atr_14"] = compute_atr(h, l, c, 14)
+    df["atr_14"] = compute_atr(h, low_s, c, 14)
     bb_mid, bb_upper, bb_lower, bb_width = compute_bollinger_bands(c, 20, 2.0)
     df["bb_mid"] = bb_mid
     df["bb_upper"] = bb_upper
@@ -92,17 +92,17 @@ def extract_features(df: pd.DataFrame) -> pd.DataFrame:
     df["macd_hist"] = hist
 
     # Trend & Strength
-    adx, plus_di, minus_di = compute_adx(h, l, c, 14)
+    adx, plus_di, minus_di = compute_adx(h, low_s, c, 14)
     df["adx"] = adx
     df["plus_di"] = plus_di
     df["minus_di"] = minus_di
 
-    st_line, st_dir = compute_supertrend(h, l, c, 10, 3.0)
+    st_line, st_dir = compute_supertrend(h, low_s, c, 10, 3.0)
     df["supertrend"] = st_line
     df["supertrend_dir"] = st_dir
 
     # Breakouts & Volume
-    d_up, d_low, d_mid = compute_donchian_channels(h, l, 20)
+    d_up, d_low, d_mid = compute_donchian_channels(h, low_s, 20)
     df["donchian_upper"] = d_up
     df["donchian_lower"] = d_low
     df["vol_surge"] = compute_volume_surge_ratio(v, 20)

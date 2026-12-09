@@ -32,4 +32,4 @@ The `RiskEngine` sits outside strategy, AI, and model pipelines and enforces 12 
 - **Regime Non-Stationarity**: Market volatility clustering, policy changes (budget/RBI), and SEBI margin rule revisions break historical parameter stability.
 
 ### C. Operational Legacy Artifacts
-- Root directory contains legacy Windows batch launchers (`Run_Mission_Control.bat`, `start_*.bat`) and a legacy marketing demo (`assets/promo_video.html`) predating the ApexQuant v3.0.0 transformation. Legacy UI endpoints remain at `/terminal` strictly for paper-simulation continuity, while research workflows default to safe `RESEARCH_MODE`.
+- [`assets/promo_video.html`](assets/promo_video.html) remains in the repository as an early marketing demo artifact predating the ApexQuant v3.0.0 research transformation. Paper/desk UI endpoints (`/`) remain explicitly labeled for paper-simulation continuity while research workflows default to fail-closed `RESEARCH_MODE`.

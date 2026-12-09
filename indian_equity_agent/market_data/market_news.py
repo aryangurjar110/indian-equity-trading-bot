@@ -64,7 +64,7 @@ class MarketNewsEngine:
             if b"<!DOCTYPE" in upper_xml or b"<!ENTITY" in upper_xml:
                 raise ValueError("Unsafe XML DTD/ENTITY declarations rejected.")
 
-            root = ET.fromstring(xml_data)  # nosec B314
+            root = ET.fromstring(xml_data)  # nosec B314  # noqa: S314
             items = root.findall(".//item")
 
             headlines: List[str] = []

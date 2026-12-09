@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from contextlib import suppress
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -31,13 +32,11 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 if sys.platform == "win32":
-    try:
+    with suppress(AttributeError, OSError):
         for stream in (sys.stdout, sys.stderr):
             reconf = getattr(stream, "reconfigure", None)
             if callable(reconf):
                 reconf(encoding="utf-8")
-    except Exception:
-        pass
 
 console = Console(legacy_windows=False)
 

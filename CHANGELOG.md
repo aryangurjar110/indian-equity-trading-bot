@@ -4,6 +4,20 @@ All notable engineering, data, statistical, modeling, backtesting, security, and
 
 ---
 
+## [3.0.0-audit] — Deep Engineering Audit, Leakage Elimination & Empirical NSE Study (`2026-12-09`)
+
+### Data & Research Integrity Fixes
+- **Holdout Calibration Isolation (`3ce218a`)**: Evaluated `PlattProbabilityCalibrator` metrics and validation permutation importances strictly on disjoint holdout fold `[half:]` inside `QuantModelRegistry`.
+- **Backtest State & Curve Fixes (`3ce218a`, `82ae04d`)**: Isolated `BacktestEngine` from production `data/kill_switch_state.json` via `KillSwitch(persist=False)`, fixed duplicate final benchmark curve append on forced liquidation, and added paper short margin enforcement in `PaperBroker`.
+- **Data Provenance & Feature Fixes (`4ed4412`, `82ae04d`)**: Included `(start_date, end_date, limit)` in `YFinanceSource` cache keys, preserved `^` benchmark index tickers (`^NSEI`), isolated `MockMarketDataSource` PRNG (`self._rng`) + NSE `09:15..15:30 IST` intraday bounds, normalized `bar_ts` tz alignment in `attach_point_in_time_events`, and added causal `fit_kmeans_regimes` / `predict_kmeans_causal`.
+
+### Engineering, Security, Performance & Flagship Study
+- **Static Quality & CI Template (`ef5042f`)**: Resolved all `48` Ruff errors (`0` remaining) and all `4` Mypy errors (`0` remaining across 141 files), lazy-initialized `GeminiMarketAnalyst`, updated `docs/ci.workflow.template.yml`, and hardened non-loopback `POST` auth + `APEXQUANT_HARD_RESEARCH_LOCK`.
+- **Measured Optimization (`ef5042f`)**: Reused precomputed causal features in `VWAPReversionStrategy` (**`24.69x`** measured speedup over 400-bar backtest: `5.4270s` -> `0.2198s`).
+- **Empirical NSE Flagship Study (`82ae04d`)**: Completed [`RESEARCH_STUDY.md`](RESEARCH_STUDY.md) on real 2020–2026 NSE `^NSEI` + 5 heavyweights (`8,435` rows) transparently reporting regime volatility separation and negative OOS ML lift vs `MajorityClassBaseline`.
+
+---
+
 ## [2.0.0] — ApexQuant V2 Quantitative Engineering Transformation (`2026-12-08`)
 
 ### Phase 1 — Core Architecture, Package Consolidation & Security Hardening

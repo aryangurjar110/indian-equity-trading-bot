@@ -75,12 +75,28 @@
 
     <main class="flex-1 p-6 max-w-7xl space-y-6">
       <section id="tab-overview" class="space-y-5">
-        <div><h1 class="text-xl font-semibold">Research Overview</h1><p class="text-xs text-[#8b9bb4]">Metrics reflect persisted SQLite/PostgreSQL &amp; Parquet artifacts only.</p></div>
+        <div class="panel p-3 flex flex-wrap items-center justify-between gap-2 text-xs mono border-[#252f42]" id="epistemic-legend">
+          <span class="text-[#8b9bb4]">Epistemic Separation Standard:</span>
+          <div class="flex flex-wrap gap-2">
+            <span class="px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-300 border border-emerald-700/40">1. Observed Historical Data</span>
+            <span class="px-2 py-0.5 rounded bg-sky-950/60 text-sky-300 border border-sky-700/40">2. Estimated Model Outputs</span>
+            <span class="px-2 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-700/40">3. Hypothetical Simulation Results</span>
+            <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-600/40">4. Synthetic Demonstration Data</span>
+          </div>
+        </div>
+        <div><h1 class="text-xl font-semibold">Research Overview</h1><p class="text-xs text-[#8b9bb4]">Metrics reflect persisted SQLite/PostgreSQL &amp; Parquet artifacts only. Simulated metrics never represent guaranteed profits or live brokerage returns.</p></div>
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div class="panel p-4"><div class="text-xs text-[#8b9bb4]">Versioned Datasets</div><div class="text-2xl font-semibold mono mt-1" id="ov-datasets">0</div></div>
           <div class="panel p-4"><div class="text-xs text-[#8b9bb4]">Tracked Experiments</div><div class="text-2xl font-semibold mono mt-1" id="ov-experiments">0</div></div>
           <div class="panel p-4"><div class="text-xs text-[#8b9bb4]">Registered Models</div><div class="text-2xl font-semibold mono mt-1" id="ov-models">0</div></div>
           <div class="panel p-4"><div class="text-xs text-[#8b9bb4]">Classified Events</div><div class="text-2xl font-semibold mono mt-1" id="ov-events">0</div></div>
+        </div>
+        <div class="panel p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h2 class="text-sm font-semibold">Observed NSE Benchmark (^NSEI) &amp; 20d Realized Volatility</h2>
+            <span id="ov-mkt-meta" class="text-xs text-[#8b9bb4] mono">Loading...</span>
+          </div>
+          <div id="ov-mkt-chart" class="text-xs text-[#8b9bb4] mono">Fetching observed index series...</div>
         </div>
         <div class="panel p-4"><h2 class="text-sm font-semibold mb-2">Recent Experiments</h2><div id="ov-exp-table" class="overflow-x-auto text-xs">Loading...</div></div>
       </section>
@@ -245,6 +261,21 @@
       document.getElementById('ov-exp-table').innerHTML = exps.length ? `<table><thead><tr><th>Experiment</th><th>Dataset</th><th>Summary</th><th>Status</th></tr></thead><tbody>${
         exps.map(e => `<tr><td class="mono">${esc(e.experiment_name)}</td><td class="mono">${esc(e.dataset_version)}</td><td>${esc(e.results_summary)}</td><td class="mono">${esc(e.epistemic_status)}</td></tr>`).join('')
       }</tbody></table>` : '<div class="text-[#8b9bb4]">No persisted experiments yet.</div>';
+      try {
+        const mr = await fetch('/api/market/history?symbol=%5ENSEI&period=6mo&interval=1d');
+        const md = await mr.json();
+        const chartDiv = document.getElementById('ov-mkt-chart');
+        const metaEl = document.getElementById('ov-mkt-meta');
+        if (md.status === 'OK' && Array.isArray(md.close) && md.close.length > 2) {
+          const rvolClean = (md.realized_vol_20 || []).map(v => v === null ? 0 : Number(v));
+          metaEl.textContent = `Close ${md.latest_close} (${md.period_return_pct >= 0 ? '+' : ''}${md.period_return_pct}%) | Regime: ${md.regime_label}`;
+          chartDiv.innerHTML = renderLineSvg(md.close, md.ema_20, '^NSEI Close', 'EMA 20')
+            + (rvolClean.some(v => v > 0) ? '<div class="mt-3">' + renderLineSvg(rvolClean, null, '20d Annualized Realized Vol (%)', 'Baseline') + '</div>' : '');
+        } else {
+          metaEl.textContent = 'FEED_UNAVAILABLE';
+          chartDiv.textContent = 'Real NSE index history unavailable offline (never fabricated).';
+        }
+      } catch (_) {}
     }
     async function loadMarket() {
       const r = await fetch('/api/research/market-observatory');

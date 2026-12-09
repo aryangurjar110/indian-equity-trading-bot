@@ -1,8 +1,8 @@
-name: ApexQuant V2 CI Pipeline
+name: ApexQuant CI Pipeline
 
 on:
   push:
-    branches: [main]
+    branches: [main, "audit/**"]
   pull_request:
     branches: [main]
 
@@ -23,13 +23,13 @@ jobs:
           pip install scipy statsmodels scikit-learn duckdb pyarrow mlflow polars pytest pytest-cov hypothesis ruff mypy bandit httpx
 
       - name: Lint with Ruff
-        run: ruff check src indian_equity_agent
+        run: ruff check src indian_equity_agent tests benchmarks scripts
 
       - name: Security scan with Bandit
         run: bandit -c pyproject.toml -ll -r src indian_equity_agent
 
       - name: Type check with Mypy
-        run: mypy src indian_equity_agent
+        run: mypy --check-untyped-defs src indian_equity_agent
 
       - name: Run full Pytest suite with coverage
         env:

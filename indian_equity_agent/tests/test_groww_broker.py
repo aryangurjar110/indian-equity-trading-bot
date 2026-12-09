@@ -24,7 +24,7 @@ def test_groww_broker_factory():
 
 
 def test_groww_broker_headers():
-    broker = GrowwBroker(api_key="test_api_key", access_token="test_jwt_token")
+    broker = GrowwBroker(api_key="test_api_key", access_token="test_jwt_token")  # noqa: S106
     headers = broker._headers
     assert headers["Authorization"] == "Bearer test_jwt_token"
     assert headers["X-API-KEY"] == "test_api_key"
@@ -44,7 +44,7 @@ def test_groww_broker_place_order_success(mock_request):
     }
     mock_request.return_value = mock_resp
 
-    broker = GrowwBroker(api_key="key", access_token="token")
+    broker = GrowwBroker(api_key="key", access_token="token")  # noqa: S106
     mock_client = MagicMock()
     mock_client.place_order.return_value = {"order_id": "GROWW_ORD_98765", "status": "OPEN"}
     broker._client = mock_client
@@ -75,7 +75,7 @@ def test_groww_broker_order_rejection_on_api_error(mock_request):
     mock_request.return_value = mock_resp
 
     ks = KillSwitch()
-    broker = GrowwBroker(api_key="key", access_token="token", kill_switch=ks)
+    broker = GrowwBroker(api_key="key", access_token="token", kill_switch=ks)  # noqa: S106
     mock_client = MagicMock()
     mock_client.place_order.side_effect = Exception("Insufficient funds in Groww account")
     broker._client = mock_client
@@ -101,7 +101,7 @@ def test_groww_broker_auth_failure_triggers_kill_switch(mock_request):
     mock_request.return_value = mock_resp
 
     ks = KillSwitch()
-    broker = GrowwBroker(api_key="key", access_token="expired_token", kill_switch=ks)
+    broker = GrowwBroker(api_key="key", access_token="expired_token", kill_switch=ks)  # noqa: S106
 
     with pytest.raises(BrokerConnectionError):
         broker.get_positions()
@@ -114,7 +114,7 @@ def test_groww_broker_auth_failure_triggers_kill_switch(mock_request):
 
 def test_groww_broker_unregistered_ip_rejection():
     """Verify orders rejected due to unregistered IP are REJECTED, not simulated as filled."""
-    broker = GrowwBroker(api_key="key", access_token="token")
+    broker = GrowwBroker(api_key="key", access_token="token")  # noqa: S106
     mock_client = MagicMock()
     mock_client.place_order.side_effect = Exception("Request from unregistered IP address.")
     broker._client = mock_client
@@ -140,7 +140,7 @@ def test_groww_broker_unregistered_ip_rejection():
 
 def test_groww_broker_equity_calculation_never_negative():
     """Verify total_equity properly accounts for cash, margin, and unrealized pnl without negative collapse."""
-    broker = GrowwBroker(api_key="key", access_token="token")
+    broker = GrowwBroker(api_key="key", access_token="token")  # noqa: S106
     mock_client = MagicMock()
     mock_client.get_available_margin_details.return_value = {
         "clear_cash": 300.0,

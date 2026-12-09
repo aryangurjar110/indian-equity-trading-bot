@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import os
 import threading
 import time
 from collections import defaultdict, deque
@@ -14,17 +15,36 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from ..core.config import settings
 
+_LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
+
 
 def verify_api_access(authorization: Optional[str] = Header(default=None)) -> None:
     """Enforces constant-time Bearer token authentication when `APEXQUANT_API_TOKEN` is set."""
     expected = settings.security.api_auth_token.strip()
     if not expected:
+        if os.getenv("APEXQUANT_REQUIRE_API_TOKEN", "").strip().lower() in ("1", "true", "yes"):
+            raise HTTPException(
+                status_code=401,
+                detail="APEXQUANT_API_TOKEN must be configured when APEXQUANT_REQUIRE_API_TOKEN is enabled.",
+            )
         return
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing Bearer authentication token.")
     provided = authorization.split(" ", 1)[1].strip()
     if not hmac.compare_digest(provided, expected):
         raise HTTPException(status_code=401, detail="Invalid API authentication token.")
+
+
+def check_write_origin_authorized(method: str, client_host: str) -> Optional[str]:
+    """Blocks unauthenticated non-loopback HTTP write requests when APEXQUANT_API_TOKEN is unset."""
+    if method.upper() not in ("POST", "PUT", "PATCH", "DELETE"):
+        return None
+    if settings.security.api_auth_token.strip():
+        return None
+    require_always = os.getenv("APEXQUANT_REQUIRE_API_TOKEN", "").strip().lower() in ("1", "true", "yes")
+    if require_always or (client_host and client_host not in _LOOPBACK_HOSTS):
+        return "APEXQUANT_API_TOKEN must be configured for non-loopback write operations."
+    return None
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
@@ -37,8 +57,12 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self._lock = threading.Lock()
 
     async def dispatch(self, request: Request, call_next):
-        limit = max(1, int(settings.security.max_requests_per_minute or self.limit))
         client_ip = request.client.host if request.client else "local"
+        auth_err = check_write_origin_authorized(getattr(request, "method", "GET"), client_ip)
+        if auth_err:
+            return JSONResponse(status_code=401, content={"detail": auth_err})
+
+        limit = max(1, int(settings.security.max_requests_per_minute or self.limit))
         now = time.monotonic()
         cutoff = now - 60.0
 

@@ -45,15 +45,12 @@ class TrendFollowingStrategy(BaseStrategy):
 
         feat_df = df if "ema_20" in df.columns else extract_features(df)
         curr = feat_df.iloc[-1]
-        prev = feat_df.iloc[-2]
         snapshot = get_latest_feature_snapshot(feat_df)
 
         close = float(curr["close"])
         atr = max(float(curr["atr_14"]), 1.0)
         ema_f = float(curr[f"ema_{self.ema_fast}"])
         ema_s = float(curr[f"ema_{self.ema_slow}"])
-        prev_ema_f = float(prev[f"ema_{self.ema_fast}"])
-        prev_ema_s = float(prev[f"ema_{self.ema_slow}"])
         adx = float(curr["adx"])
         st_dir = int(curr["supertrend_dir"])
         supertrend_val = float(curr["supertrend"])

@@ -21,18 +21,23 @@ logger = logging.getLogger("indian_equity_agent.risk.kill_switch")
 class KillSwitch:
     """Persistent circuit breaker for emergency halting."""
 
-    def __init__(self, state_file: Optional[Path] = None):
+    def __init__(self, state_file: Optional[Path] = None, persist: bool = True):
+        self.persist = persist
         self.state_file = state_file or (settings.data_dir / "kill_switch_state.json")
-        self.state_file.parent.mkdir(parents=True, exist_ok=True)
+        if self.persist:
+            self.state_file.parent.mkdir(parents=True, exist_ok=True)
         self._is_active = False
         self._reason = ""
         self._tripped_at: Optional[datetime] = None
         self._consecutive_api_failures = 0
         self._consecutive_rejected_orders = 0
-        self._load_state()
+        if self.persist:
+            self._load_state()
 
     def _load_state(self) -> None:
         """Loads state from disk if exists."""
+        if not self.persist:
+            return
         if self.state_file.exists() and self.state_file.stat().st_size > 0:
             try:
                 with open(self.state_file, "r") as f:
@@ -48,6 +53,8 @@ class KillSwitch:
 
     def _save_state(self) -> None:
         """Persists current state to disk."""
+        if not self.persist:
+            return
         try:
             with open(self.state_file, "w") as f:
                 json.dump(
@@ -79,7 +86,7 @@ class KillSwitch:
         self._save_state()
         logger.critical(f"🚨 EMERGENCY KILL SWITCH ENGAGED: {reason}")
 
-    def reset(self, authorization_token: str = "AUTHORIZE_RESET_CONFIRMED") -> bool:
+    def reset(self, authorization_token: str = "AUTHORIZE_RESET_CONFIRMED") -> bool:  # noqa: S107
         """Manually resets the kill switch with confirmation."""
         valid_tokens = ("AUTHORIZE_RESET_CONFIRMED", "RESET", "CONFIRMED", "")
         if authorization_token not in valid_tokens:

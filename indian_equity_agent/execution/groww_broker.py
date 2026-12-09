@@ -112,7 +112,8 @@ class GrowwBroker(BaseBroker):
                 resp = requests.get(url, timeout=3)
                 if resp.status_code == 200 and resp.text.strip():
                     return resp.text.strip()
-            except Exception:
+            except Exception as exc:
+                logger.debug("Public IP probe failed on %s: %s", url, exc)
                 continue
         return ""
 
@@ -300,8 +301,8 @@ class GrowwBroker(BaseBroker):
                         profile = client.get_user_profile()
                         self._profile = profile if isinstance(profile, dict) else {}
                         self._ucc = self._profile.get("ucc", "")
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.debug("Groww user profile lookup skipped: %s", exc)
                     self._is_authenticated = True
                     self._client = client
                     self._last_auth_error = ""
@@ -338,8 +339,8 @@ class GrowwBroker(BaseBroker):
                     self.kill_switch.record_api_success()
                     logger.info("Groww access token generated via automated TOTP (UCC: %s)", self._ucc or "Active")
                     return self._client
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Groww automated TOTP token refresh attempt failed: %s", exc)
 
             if self._last_auth_fail_ts <= now_ts:
                 self._last_auth_fail_ts = now_ts + 300.0
@@ -892,8 +893,8 @@ class GrowwBroker(BaseBroker):
             try:
                 client.cancel_order(groww_order_id=order_id, segment="CASH")
                 return True
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Groww SDK cancel_order failed, trying REST fallback: %s", exc)
         try:
             self._request("DELETE", f"orders/{order_id}")
             return True
@@ -931,8 +932,8 @@ class GrowwBroker(BaseBroker):
                 q = YFinanceSource().get_quote(sym)
                 if q and q.last_price > 0:
                     cur_p = q.last_price
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Fallback position quote lookup skipped for %s: %s", sym, exc)
 
         if avg_p > 0 and cur_p > 0:
             unrealized = (cur_p - avg_p) * qty if qty > 0 else (avg_p - cur_p) * abs(qty)
@@ -1050,8 +1051,8 @@ class GrowwBroker(BaseBroker):
                     q = YFinanceSource().get_quote(sym)
                     if q and q.last_price > 0:
                         cur_p = q.last_price
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Fallback holdings quote lookup skipped for %s: %s", sym, exc)
             mkt_val = round(cur_p * total_qty, 2) if cur_p > 0 else round(avg_p * total_qty, 2)
             inv_val = round(avg_p * total_qty, 2)
             pnl = round((cur_p - avg_p) * total_qty, 2) if (cur_p > 0 and avg_p > 0) else 0.0
