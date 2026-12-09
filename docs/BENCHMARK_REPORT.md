@@ -1,6 +1,6 @@
-# BENCHMARK & EMPIRICAL EVALUATION REPORT (ApexQuant V2)
+# BENCHMARK & EMPIRICAL EVALUATION REPORT (ApexQuant V2 / v3.1)
 
-**Date:** 2026-12-08  
+**Date:** 2026-12-09  
 **Epistemic Classification:** `SAMPLE_SYNTHETIC_DATA` / `HISTORICAL_SIMULATION`  
 **Seed:** `42`  
 **Reproducible Script:** [`benchmarks/benchmark_suite.py`](../benchmarks/benchmark_suite.py) and [`scripts/run_reproducible_study.py`](../scripts/run_reproducible_study.py)
@@ -24,30 +24,30 @@ Dataset: `50,000` deterministic synthetic bar rows (`10` symbols x `5,000` daily
 
 | Engine / Implementation | Elapsed Time (s) | Python Heap Peak (`tracemalloc`) | Notes |
 | :--- | ---: | ---: | :--- |
-| **NumPy 2D Matrix (`(T x N)`)** | `0.0007s` | `0.77 MB` | Vectorized contiguous log-returns & tail volatility |
-| **Pandas GroupBy Pipeline** | `0.0636s` | `6.20 MB` | Indexed DataFrame grouped calculations |
-| **Polars Lazy/Window Expressions** | `0.0883s` | `0.01 MB` | Native Rust memory pool; conversion overhead minimal at 50k scale |
+| **NumPy 2D Matrix (`(T x N)`)** | `0.0005s` | `0.77 MB` | Vectorized contiguous log-returns & tail volatility |
+| **Pandas GroupBy Pipeline** | `0.0481s` | `6.20 MB` | Indexed DataFrame grouped calculations |
+| **Polars Lazy/Window Expressions** | `0.0891s` | `0.01 MB` | Native Rust memory pool; conversion overhead minimal at 50k scale |
 
 ### B. Analytical SQL Querying (50,000 rows Aggregation)
 
 | SQL Backend | Elapsed Time (s) | Python Heap Peak | Relative Speedup |
 | :--- | ---: | ---: | :--- |
-| **DuckDB (`:memory:`)** | `0.0763s` | `0.16 MB` | **`14.0x` faster** vs in-memory SQLite |
-| **SQLite (`:memory:`)** | `1.0699s` | `16.09 MB` | Fallback when DuckDB is omitted |
+| **DuckDB (`:memory:`)** | `0.0791s` | `0.16 MB` | **`12.48x` faster** vs in-memory SQLite |
+| **SQLite (`:memory:`)** | `0.9869s` | `16.09 MB` | Fallback when DuckDB is omitted |
 
 ### C. Parquet Columnar Persistence & Pushdown Scan (50,000 rows)
 
 | Operation | Elapsed Time (s) | Python Heap Peak |
 | :--- | ---: | ---: |
-| **PyArrow Parquet Write** | `4.1502s` | `18.02 MB` |
-| **DuckDB Filtered `read_parquet` Scan (`volume > 250000`)** | `0.0884s` | `4.32 MB` |
+| **PyArrow Parquet Write** | `3.8743s` | `18.02 MB` |
+| **DuckDB Filtered `read_parquet` Scan (`volume > 250000`)** | `0.0829s` | `4.33 MB` |
 
 ### D. Parameter Sweep: Vectorized Matrix vs Single-Asset Event Loop (600 bars x 6 grids)
 
 | Simulation Engine | Elapsed Time (s) | Python Heap Peak | Measured Speedup |
 | :--- | ---: | ---: | :--- |
-| **`VectorizedPortfolioEngine` (`(T x N)` NumPy sweep)** | `0.0468s` | `0.16 MB` | **`81.68x` speedup** |
-| **`BacktestEngine` (6x chronological Python bar loops)** | `3.8225s` | `1.85 MB` | Event-level fill & `ExitManager` tracking |
+| **`VectorizedPortfolioEngine` (`(T x N)` NumPy sweep)** | `0.0529s` | `0.16 MB` | **`64.48x` speedup** |
+| **`BacktestEngine` (6x chronological Python bar loops)** | `3.4110s` | `1.85 MB` | Event-level fill & `ExitManager` tracking |
 
 ---
 

@@ -4,6 +4,22 @@ All notable engineering, data, statistical, modeling, backtesting, security, and
 
 ---
 
+## [3.1.1-oss] — Open-Source Transformation, Discoverability & Reproducibility (`2026-12-09`)
+
+### Open-Source Governance, Metadata & Discoverability
+- Added root MIT [`LICENSE`](LICENSE) (`Copyright (c) 2026 Aryan Gurjar`), full Contributor Covenant v2.1 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), and structured [`ROADMAP.md`](ROADMAP.md) featuring scoped `Good First Issue` starter tasks.
+- Upgraded [`CONTRIBUTING.md`](CONTRIBUTING.md), [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/config.yml) (`config.yml`, `feature_request.md`, `bug_report.md`, `research_proposal.md`), [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md), and [`.pre-commit-config.yaml`](.pre-commit-config.yaml).
+- Upgraded [`pyproject.toml`](pyproject.toml) to `version = "3.1.0"` with PyPI keywords, classifiers, MIT license metadata, and repository/issue/docs URLs.
+- Enhanced [`docs/ci.workflow.template.yml`](docs/ci.workflow.template.yml) with Python 3.11/3.12 matrix checks, Ruff lint across `examples/`, Bandit security audit, Mypy type checks, example verification scripts, and Linux full pytest execution.
+
+### Reproducible Examples, Sample Dataset, Visual Tour & README
+- Added [`scripts/generate_sample_dataset.py`](scripts/generate_sample_dataset.py), [`datasets/sample_nse_synthetic_ohlcv.csv`](datasets/sample_nse_synthetic_ohlcv.csv) (`1,825` seeded synthetic OHLCV rows), [`datasets/manifest.json`](datasets/manifest.json), and [`datasets/README.md`](datasets/README.md).
+- Added standalone runnable examples under [`examples/`](examples/README.md): [`01_quickstart_falsify.py`](examples/01_quickstart_falsify.py), [`02_causal_features_and_walkforward.py`](examples/02_causal_features_and_walkforward.py), and [`03_nse_cost_impact_stress.py`](examples/03_nse_cost_impact_stress.py).
+- Captured verified UI screenshots into [`docs/screenshots/`](docs/screenshots/research_falsify.png) (`trading_desk.png`, `research_overview.png`, `research_falsify.png`, `agent_console.png`) and fixed `check_name` vs `code` rendering for FALSIFY bias flags inside [`frontend/workstation.html`](frontend/workstation.html) plus `?tab=` deep-linking.
+- Refreshed [`docs/BENCHMARK_REPORT.md`](docs/BENCHMARK_REPORT.md) with live `benchmarks/benchmark_suite.py` results and rebuilt [`README.md`](README.md) with architecture diagram, screenshots, FALSIFY showcase, honest empirical benchmarks, and verified zero-broken links.
+
+---
+
 ## [3.1.0-falsify] — APEXQUANT FALSIFY Autonomous Scientific Falsification Engine (`2026-12-09`)
 
 ### New Capabilities & Architecture

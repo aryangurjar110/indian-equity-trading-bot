@@ -258,6 +258,7 @@ def test_falsify_api_routes_auth_and_workstation_wiring(tmp_path: Path, monkeypa
         "candidate_roc_auc",
         "baseline_roc_auc",
         "bh_fdr_adjusted_p",
+        "check_name",
     ):
         assert token in html
 

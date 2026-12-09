@@ -1,0 +1,18 @@
+{
+  "dataset_file": "sample_nse_synthetic_ohlcv.csv",
+  "epistemic_status": "SAMPLE_SYNTHETIC_DATA",
+  "disclaimer": "Synthetic random-walk bars generated deterministically via MockMarketDataSource(seed=42) for offline reproducibility, software testing, and pipeline tutorials only. Never market evidence.",
+  "seed": 42,
+  "symbols": [
+    "RELIANCE.NS",
+    "TCS.NS",
+    "HDFCBANK.NS",
+    "INFY.NS",
+    "ICICIBANK.NS"
+  ],
+  "bars_per_symbol": 365,
+  "total_rows": 1825,
+  "date_min": "2025-06-30T14:52:19+0530",
+  "date_max": "2026-12-09T14:52:19+0530",
+  "sha256": "f9d7d111a7e3ac7ff82109e9b4ad180ac465b9da76a8a22bf79446730cce8294"
+}

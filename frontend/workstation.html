@@ -364,7 +364,7 @@
         const cs = rep.cost_sensitivity || {};
         const stat = rep.statistical_summary || {};
         const reasons = (rep.falsification_reasons || []).join(' | ') || 'No immediate refutation triggered';
-        const biases = (rep.bias_findings || []).map(b => `${b.severity}:${b.code}`).join(', ') || 'NONE';
+        const biases = (rep.bias_findings || []).filter(b => b.detected).map(b => `${b.severity}:${b.check_name || 'flag'}`).join(', ') || 'NONE_TRIGGERED';
         return `<tr>
           <td class="mono">${esc((rep.hypothesis || {}).title || rep.report_id)}</td>
           <td><span class="px-1.5 py-0.5 rounded border mono text-[10px] ${verdictBadge(rep.verdict)}">${esc(rep.verdict)}</span></td>
@@ -427,6 +427,9 @@
         document.getElementById('falsify-history').innerHTML = reps.length ? `<table><thead><tr><th>Batch ID</th><th>Source</th><th>Falsified</th><th>Inconclusive</th><th>Survived (Prov.)</th><th>Inspect</th></tr></thead><tbody>${
           reps.map(rep => `<tr><td class="mono">${esc(rep.batch_id)}</td><td class="mono">${esc(rep.data_source_type)}</td><td class="mono">${rep.falsified_count}</td><td class="mono">${rep.inconclusive_count}</td><td class="mono">${rep.survived_provisional_count}</td><td><button onclick="viewFalsifyDetail('${esc(rep.batch_id)}')" class="px-2 py-0.5 rounded bg-[#1d2638] border border-[#34425c] text-sky-300 text-[11px]">Load</button></td></tr>`).join('')
         }</tbody></table>` : '<div class="text-[#8b9bb4]">No FALSIFY dossiers persisted yet.</div>';
+        if (reps.length && !document.getElementById('falsify-output').innerHTML.trim()) {
+          viewFalsifyDetail(reps[0].batch_id);
+        }
       } catch (_) {}
     }
     async function viewFalsifyDetail(batchId) {
@@ -514,7 +517,12 @@
       const d = await r.json();
       document.getElementById('aud-decisions').innerHTML = `<pre class="mono text-xs overflow-x-auto">${esc(JSON.stringify(d, null, 2))}</pre>`;
     }
-    loadOverview();
+    const _initTab = new URLSearchParams(window.location.search).get('tab');
+    if (_initTab && tabs.includes(_initTab)) {
+      showTab(_initTab);
+    } else {
+      loadOverview();
+    }
   </script>
 </body>
 </html>

@@ -4,10 +4,35 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "apexquant-indian-equities"
-version = "2.0.0"
-description = "Quantitative Research, Market Intelligence, and Simulation Infrastructure for Indian Equities (NSE/BSE)"
+version = "3.1.0"
+description = "APEXQUANT: Disproof-first quantitative research, statistical falsification, data validation, and paper execution workstation for Indian equities (NSE/BSE)"
 readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Aryan Gurjar", email = "aryangurjar5780@gmail.com" }]
 requires-python = ">=3.11"
+keywords = [
+    "quantitative-finance",
+    "indian-equities",
+    "nse",
+    "algorithmic-trading",
+    "backtesting",
+    "econometrics",
+    "hypothesis-testing",
+    "data-leakage-detection",
+    "walk-forward-validation",
+    "fastapi",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+]
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
@@ -46,6 +71,13 @@ dev = [
     "httpx>=0.27.0",
 ]
 
+[project.urls]
+Homepage = "https://indian-equity-trading-bot.onrender.com/"
+Repository = "https://github.com/aryangurjar110/indian-equity-trading-bot"
+Documentation = "https://github.com/aryangurjar110/indian-equity-trading-bot/blob/main/ARCHITECTURE.md"
+Issues = "https://github.com/aryangurjar110/indian-equity-trading-bot/issues"
+Changelog = "https://github.com/aryangurjar110/indian-equity-trading-bot/blob/main/CHANGELOG.md"
+
 [tool.setuptools.packages.find]
 where = ["src", "."]
 include = ["apexquant*", "indian_equity_agent*"]
@@ -71,6 +103,7 @@ ignore = ["E501", "S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "benchmarks/*" = ["E402"]
+"examples/*" = ["E402"]
 "scripts/*" = ["E402"]
 
 [tool.mypy]

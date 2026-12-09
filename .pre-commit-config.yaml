@@ -9,9 +9,11 @@ repos:
     rev: 1.7.10
     hooks:
       - id: bandit
-        args: [-c, pyproject.toml, -r, indian_equity_agent]
+        args: [-c, pyproject.toml, -ll, -r, src, indian_equity_agent]
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v1.11.2
     hooks:
       - id: mypy
+        args: [--check-untyped-defs, src, indian_equity_agent]
+        pass_filenames: false
         additional_dependencies: [pydantic>=2.8.0]

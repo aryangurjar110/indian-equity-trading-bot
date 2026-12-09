@@ -9,11 +9,14 @@ on:
 jobs:
   quality-and-tests:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
           cache: "pip"
 
       - name: Install runtime, research, and QA dependencies
@@ -23,7 +26,7 @@ jobs:
           pip install scipy statsmodels scikit-learn duckdb pyarrow mlflow polars pytest pytest-cov hypothesis ruff mypy bandit httpx
 
       - name: Lint with Ruff
-        run: ruff check src indian_equity_agent tests benchmarks scripts
+        run: ruff check src indian_equity_agent tests benchmarks scripts examples
 
       - name: Security scan with Bandit
         run: bandit -c pyproject.toml -ll -r src indian_equity_agent
@@ -31,7 +34,15 @@ jobs:
       - name: Type check with Mypy
         run: mypy --check-untyped-defs src indian_equity_agent
 
-      - name: Run full Pytest suite with coverage
+      - name: Verify reproducible examples & sample dataset generation
+        env:
+          PYTHONPATH: src:.
+        run: |
+          python examples/01_quickstart_falsify.py
+          python examples/02_causal_features_and_walkforward.py
+          python examples/03_nse_cost_impact_stress.py
+
+      - name: Run full Pytest suite with coverage (Linux runner)
         env:
           PYTHONPATH: src:.
           RESEARCH_MODE: "true"

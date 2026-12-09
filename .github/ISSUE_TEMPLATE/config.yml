@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Good First Issues & Contributor Roadmap
+    url: https://github.com/aryangurjar110/indian-equity-trading-bot/blob/main/ROADMAP.md#good-first-issues-beginner-friendly-contributions
+    about: Browse beginner-friendly tasks across Indian calendars, bias detectors, examples, and workstation UX.
+  - name: Security Vulnerability Disclosure
+    url: https://github.com/aryangurjar110/indian-equity-trading-bot/blob/main/SECURITY.md
+    about: Read our responsible disclosure guidelines before reporting security bugs or credential issues.
+  - name: Research & Leakage Methodology
+    url: https://github.com/aryangurjar110/indian-equity-trading-bot/blob/main/RESEARCH_METHODOLOGY.md
+    about: Review ApexQuant's statistical validation and zero look-ahead leakage principles.
