@@ -62,6 +62,8 @@ def get_git_commit_hash(repo_root: Optional[Path] = None) -> str:
 
 def get_environment_manifest(repo_root: Optional[Path] = None) -> Dict[str, Any]:
     """Captures exact software versions for experiment reproducibility metadata."""
+    from .._rust_backend import rust_backend_status
+
     tracked_pkgs = (
         "numpy",
         "pandas",
@@ -86,5 +88,6 @@ def get_environment_manifest(repo_root: Optional[Path] = None) -> Dict[str, Any]
         "python_version": platform.python_version(),
         "platform": platform.platform(),
         "git_commit": get_git_commit_hash(repo_root=repo_root),
+        "rust_extension": rust_backend_status(),
         "packages": versions,
     }

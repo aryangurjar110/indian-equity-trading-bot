@@ -78,4 +78,20 @@ Measured directly on local SQLite WAL + offline heuristic fallback (`TSK_2026120
 | **Tool Execution & Verification** | Unbound raw class calls; no post-check | 16 typed Pydantic tools + `SelfEvaluatorVerifier` epistemic check | `verification_passed = True`, separate observed vs simulated claims |
 | **Durable Crash Recovery** | In-memory asyncio loop only | Persistent `agent_tasks` + `agent_task_events` SQLite WAL recovery | `5` interrupted `RUNNING` tasks recovered in `0.13919s` |
 | **Worker Queue Throughput** | Serial synchronous handlers | Bounded `ThreadPoolExecutor` queue consumer + SSE streaming | `8` multi-step tasks processed in `4.5178s` (`1.77 tasks/s`) |
-| **Memory & Security** | Unversioned JSON stats only | 5-tier SHA-256 memory + `AgentPolicyGuard` injection defense | Tamper detection + OOS baseline promotion gate |
+---
+
+## 5. Partial Rust + PyO3 (`apexquant_rs v0.1.0`) Migration Benchmarks ([`benchmarks/benchmark_rust_vs_python.py`](../benchmarks/benchmark_rust_vs_python.py))
+
+Measured directly on `Windows-11-10.0.26200-SP0` (`Python 3.12.10`, `AMD64 Family 23 Model 104 Stepping 1`, `12` CPUs) after warmup (`repeats=3` median) comparing pure-Python fallback (`use_rust=False`) against compiled release PyO3 kernels (`apexquant_rs`, `use_rust=True`, buffer-protocol + packed byte transfers):
+
+| Workload | Pure Python (`s` / Heap) | Rust PyO3 (`s` / Heap) | Measured Speedup | Numerical Parity Check |
+| :--- | ---: | ---: | ---: | :--- |
+| **`VectorizedPortfolioEngine` EMA grid (`32` pairs x `50` assets x `5,000` bars = `8M` bars)** | `0.94928s` / `19.37 MB` | `0.03646s` / `3.83 MB` | **`26.04x` faster** | Max return delta `0.00%` |
+| **`BacktestEngine` 6-config sensitivity sweep (`~1k` bars x `6`)** | `2.47438s` / `2.34 MB` | `0.10344s` / `1.52 MB` | **`23.92x` faster** | Max final capital delta `₹0.02` (`4.0e-6%`) |
+| **`extract_features` causal indicators (`22` cols x `100,000` bars)** | `0.65902s` / `40.31 MB` | `0.09034s` / `54.97 MB` | **`7.29x` faster** | Max Supertrend diff `0.00000000` |
+| **`calculate_performance_metrics` (`100,000` eq pts, `10,000` trades)** | `0.05118s` / `11.70 MB` | `0.01577s` / `1.76 MB` | **`3.25x` faster** | Sharpe delta `0.00` |
+| **`audit_ohlcv_dataframe` validation (`100,000` OHLCV rows)** | `0.06710s` / `10.61 MB` | `0.03123s` / `7.52 MB` | **`2.15x` faster** | Exact clean row count match (`row_count_match=True`) |
+| **`FeatureRegistry.compute_market_features` (`16` cols x `100,000` bars)** | `0.20539s` / `29.32 MB` | `0.10654s` / `41.23 MB` | **`1.93x` faster** | Max realized vol diff `0.0000000000` |
+| **`simulate_weights` matrix (`5,000` bars x `50` assets)** | `0.02015s` / `15.38 MB` | `0.01112s` / `7.78 MB` | **`1.81x` faster** | Max equity diff `₹0.000000` |
+
+*Note on memory metrics:* `tracemalloc` measures Python-heap allocations only; native Rust `Vec<f64>` working buffers sit off Python heap, while `PyBytes` packing accounts for the one-shot buffer copy when returning 16–22 dense arrays back into Pandas columns. Both Rust execution and pure-Python fallback stay cleanly toggled via `use_rust=True/False` cleanly preserving every public API contract.

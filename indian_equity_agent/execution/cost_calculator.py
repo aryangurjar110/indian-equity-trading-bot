@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional, Union
 
+from apexquant._rust_backend import HAS_RUST_BACKEND, get_rust_module
+
 from ..config import settings
 from ..core.models import OrderSide, ProductType
 
@@ -17,8 +19,25 @@ from ..core.models import OrderSide, ProductType
 class IndianCostCalculator:
     """Calculates all statutory taxes and broker charges for NSE trades (Groww tariff)."""
 
-    def __init__(self):
+    def __init__(self, use_rust: bool = True):
         self.cfg = settings.costs
+        self.use_rust = bool(use_rust)
+
+    def _cost_rate_kwargs(self) -> Dict[str, float]:
+        return {
+            "brokerage_per_order_max": float(self.cfg.brokerage_per_order_max),
+            "brokerage_intraday_pct": float(getattr(self.cfg, "brokerage_intraday_pct", 0.0005)),
+            "brokerage_delivery_pct": float(getattr(self.cfg, "brokerage_delivery_pct", 0.0010)),
+            "stt_delivery_buy_pct": float(self.cfg.stt_delivery_buy_pct),
+            "stt_delivery_sell_pct": float(self.cfg.stt_delivery_sell_pct),
+            "stt_intraday_sell_pct": float(self.cfg.stt_intraday_sell_pct),
+            "nse_turnover_fee_pct": float(self.cfg.nse_turnover_fee_pct),
+            "sebi_turnover_fee_pct": float(self.cfg.sebi_turnover_fee_pct),
+            "ipft_turnover_fee_pct": float(getattr(self.cfg, "ipft_turnover_fee_pct", 0.000001)),
+            "stamp_duty_delivery_pct": float(self.cfg.stamp_duty_delivery_pct),
+            "stamp_duty_intraday_pct": float(self.cfg.stamp_duty_intraday_pct),
+            "gst_pct": float(self.cfg.gst_pct),
+        }
 
     def calculate_turnover(self, buy_qty: int, buy_price: float, sell_qty: int, sell_price: float) -> float:
         """Total turnover = (Buy Qty * Buy Price) + (Sell Qty * Sell Price)."""
@@ -40,10 +59,23 @@ class IndianCostCalculator:
             product: MIS (Intraday) or CNC (Delivery)
         """
         qty = abs(quantity)
-        turnover = round(qty * price, 2)
         side_str = side.value if hasattr(side, "value") else str(side).upper()
         is_buy = side_str == "BUY"
         is_mis = (product == ProductType.MIS or str(product).upper() == "MIS")
+
+        rs_mod = get_rust_module()
+        if self.use_rust and HAS_RUST_BACKEND and rs_mod is not None:
+            return dict(
+                rs_mod.calculate_single_leg_costs_rs(
+                    is_buy,
+                    int(qty),
+                    float(price),
+                    is_mis,
+                    **self._cost_rate_kwargs(),
+                )
+            )
+
+        turnover = round(qty * price, 2)
 
         # 1. Brokerage: Groww charges min(₹20, 0.05% for MIS or 0.1% for CNC) per executed order
         rate = getattr(self.cfg, "brokerage_intraday_pct", 0.0005) if is_mis else getattr(self.cfg, "brokerage_delivery_pct", 0.0010)
@@ -113,6 +145,30 @@ class IndianCostCalculator:
         """
         qty = abs(quantity)
         prod = ProductType.MIS if (product == ProductType.MIS or str(product).upper() == "MIS") else ProductType.CNC
+        is_mis = prod == ProductType.MIS
+
+        if entry_price is not None and exit_price is not None:
+            eff_entry = float(entry_price)
+            eff_exit = float(exit_price)
+        elif is_short:
+            eff_entry = float(sell_price)
+            eff_exit = float(buy_price)
+        else:
+            eff_entry = float(buy_price)
+            eff_exit = float(sell_price)
+
+        rs_mod = get_rust_module()
+        if self.use_rust and HAS_RUST_BACKEND and rs_mod is not None:
+            return dict(
+                rs_mod.calculate_roundtrip_costs_rs(
+                    int(qty),
+                    eff_entry,
+                    eff_exit,
+                    bool(is_short),
+                    bool(is_mis),
+                    **self._cost_rate_kwargs(),
+                )
+            )
 
         # Determine entry & exit prices and legs
         if entry_price is not None and exit_price is not None:

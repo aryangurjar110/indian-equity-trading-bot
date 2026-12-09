@@ -7,6 +7,8 @@ from typing import Any, Dict, Tuple
 import numpy as np
 import pandas as pd
 
+from apexquant._rust_backend import HAS_RUST_BACKEND, compute_extract_features_rust_df
+
 from .technical import (
     compute_adx,
     compute_atr,
@@ -62,8 +64,11 @@ def compute_volume_surge_ratio(volume: pd.Series, period: int = 20) -> pd.Series
     return (volume / vol_sma.replace(0, np.nan)).fillna(1.0)
 
 
-def extract_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Extracts complete feature set into a enriched DataFrame."""
+def extract_features(df: pd.DataFrame, use_rust: bool = True) -> pd.DataFrame:
+    """Extracts complete feature set into an enriched DataFrame (Rust-accelerated when available)."""
+    if use_rust and HAS_RUST_BACKEND and not df.empty:
+        return compute_extract_features_rust_df(df)
+
     df = df.copy()
     c = df["close"]
     h = df["high"]

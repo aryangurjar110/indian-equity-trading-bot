@@ -1,11 +1,37 @@
+# Stage 1: Compile PyO3 Rust native extension wheel (`apexquant_rs`)
+FROM python:3.12-slim AS rust-builder
+
+WORKDIR /build
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl build-essential ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH="/usr/local/cargo/bin:${PATH}"
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+    sh -s -- -y --default-toolchain stable --profile minimal && \
+    pip install --no-cache-dir "maturin>=1.7,<2.0"
+
+COPY rust/apexquant_rs /build/rust/apexquant_rs
+
+RUN maturin build --release --locked --interpreter python3 --manifest-path /build/rust/apexquant_rs/Cargo.toml -o /wheels
+
+# Stage 2: Minimal Python 3.12 production runtime with prebuilt `apexquant_rs` wheel
 FROM python:3.12-slim
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends gcc curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends curl && \
+    rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY --from=rust-builder /wheels/*.whl /wheels/
+RUN pip install --no-cache-dir -r requirements.txt && \
+    pip install --no-cache-dir --no-deps /wheels/*.whl && \
+    rm -rf /wheels
 
 COPY . .
 

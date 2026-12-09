@@ -1,0 +1,18 @@
+[package]
+name = "apexquant_rs"
+version = "0.1.0"
+edition = "2021"
+description = "PyO3 Rust acceleration kernels for ApexQuant backtesting, causal OHLCV features, and Indian NSE portfolio analytics."
+
+[lib]
+name = "apexquant_rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.24.2", features = ["extension-module", "generate-import-lib"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

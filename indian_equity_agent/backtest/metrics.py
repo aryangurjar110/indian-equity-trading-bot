@@ -13,6 +13,8 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
+from apexquant._rust_backend import HAS_RUST_BACKEND, calculate_performance_metrics_rust
+
 
 def calculate_performance_metrics(
     equity_curve: List[float],
@@ -20,10 +22,20 @@ def calculate_performance_metrics(
     risk_free_rate_annual: float = 0.065,
     periods_per_year: int = 252,
     benchmark_curve: Optional[List[float]] = None,
+    use_rust: bool = True,
 ) -> Dict[str, Any]:
     """Calculates quantitative backtest metrics with accurate annualization & benchmark stats."""
     if not equity_curve or len(equity_curve) < 2:
         return {"error": "Insufficient equity data for metrics calculation"}
+
+    if use_rust and HAS_RUST_BACKEND:
+        return calculate_performance_metrics_rust(
+            equity_curve=equity_curve,
+            trades=trades,
+            risk_free_rate_annual=risk_free_rate_annual,
+            periods_per_year=periods_per_year,
+            benchmark_curve=benchmark_curve,
+        )
 
     eq_series = pd.Series(equity_curve, dtype=float)
     returns = eq_series.pct_change().dropna()

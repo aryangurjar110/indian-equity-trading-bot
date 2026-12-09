@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from indian_equity_agent.data_platform.catalog import FundamentalSnapshot
 
+from .._rust_backend import HAS_RUST_BACKEND, compute_market_features_rust_df
 from ..core.schemas import MarketEventRecord
 from ..core.versioning import hash_dict
 from .events import attach_point_in_time_events
@@ -38,8 +39,9 @@ class FeatureDefinition(BaseModel):
 class FeatureRegistry:
     """Central catalog and causal feature matrix assembler for Indian equities research."""
 
-    def __init__(self, periods_per_year: int = 252):
+    def __init__(self, periods_per_year: int = 252, use_rust: bool = True):
         self.periods_per_year = periods_per_year
+        self.use_rust = bool(use_rust)
         self._definitions: Dict[str, FeatureDefinition] = {}
         self._register_defaults()
 
@@ -89,6 +91,22 @@ class FeatureRegistry:
     def compute_market_features(self, df: pd.DataFrame) -> pd.DataFrame:
         """Computes price, volatility, and liquidity features in topological dependency order."""
         out = df.copy()
+        if out.empty:
+            for part in (
+                compute_price_features(out),
+                compute_volatility_features(out, periods_per_year=self.periods_per_year),
+                compute_volume_features(out),
+            ):
+                for col in part.columns:
+                    out[col] = part[col]
+            return out
+
+        if self.use_rust and HAS_RUST_BACKEND:
+            part = compute_market_features_rust_df(out, periods_per_year=self.periods_per_year)
+            for col in part.columns:
+                out[col] = part[col]
+            return out
+
         for part in (
             compute_price_features(out),
             compute_volatility_features(out, periods_per_year=self.periods_per_year),

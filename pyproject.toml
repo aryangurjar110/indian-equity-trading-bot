@@ -95,7 +95,7 @@ markers = [
 [tool.ruff]
 target-version = "py312"
 line-length = 110
-exclude = ["TradingAgents", "mingit", ".venv", "data", "logs"]
+exclude = ["TradingAgents", "mingit", ".venv", "data", "logs", "rust"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "S"]
@@ -112,7 +112,7 @@ mypy_path = "src"
 warn_return_any = false
 warn_unused_configs = true
 ignore_missing_imports = true
-exclude = ["TradingAgents", "mingit", "tests"]
+exclude = ["TradingAgents", "mingit", "tests", "rust"]
 
 [tool.coverage.run]
 source = ["src/apexquant", "indian_equity_agent"]

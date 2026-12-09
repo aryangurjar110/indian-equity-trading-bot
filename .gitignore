@@ -31,3 +31,10 @@ TradingAgents/
 venv/
 mingit/
 trading_bot_cloud.zip
+rust/apexquant_rs/target/
+rust/wheels/
+*.pyd
+*.so
+*.dll.a
+*.exp
+*.lib

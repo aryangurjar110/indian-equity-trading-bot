@@ -38,6 +38,7 @@ Live Deployment Blueprint (Render): **https://indian-equity-trading-bot.onrender
 4. **Baselines Beat Hype (`indian_equity_agent/models/`)**: Every complex model (L2 Logistic, Random Forest, Gradient Boosted Trees, HistGBM) is forced through purged walk-forward splits with disjoint Platt calibration and scored directly against `MajorityClassBaseline`—and negative findings are published transparently.
 5. **12 Deterministic Risk Rules (`indian_equity_agent/risk/`)**: Execution safeguards live cleanly outside AI/strategy modules (`EmergencyKillSwitchRule`, `ResearchExecutionGuardRule`, IST market session gates, staleness checks, exposure & drawdown limits).
 6. **Production-Ready Official Groww SDK Integration (`indian_equity_agent/execution/groww/`)**: Wraps `growwapi` with Fernet-encrypted credentials, JWT expiration inspection, sliding-window throttling (`<= 8.0 OPS < 10 OPS` SEBI retail ceiling), deterministic `order_reference_id` idempotency with timeout recovery, `SL`/`SL_M`/NSE `0.05` tick validation, paginated reconciliation, live quote/circuit enrichment into `RiskEngine`, and a `/api/broker/groww/readiness` audit gate keeping live trading locked off until explicitly authorized.
+7. **Hybrid Python + Rust PyO3 Hot-Path Kernels (`rust/apexquant_rs/`)**: Rewrites ONLY profiled compute bottlenecks (chronological backtesting & cost/exit loops, `VectorizedPortfolioEngine` EMA parameter grids, 22+16 causal technical/range-vol features, OHLCV structural validation, and portfolio risk/Sharpe/Sortino accounting) in safe pure Rust exposed via **PyO3**, delivering **`1.81x–26.04x`** measured speedups with verified numerical parity (`<= ₹0.02` on ₹500k equity / `0.0` metric delta) while preserving full pure-Python fallback cleanly.
 
 ---
 
@@ -125,12 +126,11 @@ Empirical study charts (`2020–2026` NSE study in [`RESEARCH_STUDY.md`](RESEARC
 |---------------------------|   |---------------------------|   |---------------------------|
 | src/apexquant/data/       |   | src/apexquant/falsify/    |   | indian_equity_agent/      |
 |  OHLC/jump auditor,       |   |  HypothesisGenerator,     |   |  execution/ (Paper, Cost, |
-|  Parquet/DuckDB + SQLite/ |   |  LeakageAndBiasDetector,  |   |  Groww SDK + groww/       |
-|  PostgreSQL metadata      |   |  Placebo & Cost Erosion   |   |  Idempotency/OPS/Comply)  |
-| src/apexquant/market/     |   | indian_equity_agent/      |   |  risk/ (12 veto rules,    |
-|  corporate actions, PIT   |   |  research/ (HAC, ADF, FDR)|   |  persistent KillSwitch)   |
-| src/apexquant/features/   |   |  regimes/ (HMM, K-Means)  |   | src/apexquant/backtesting/|
-|  causal tech & binary PIT |   |  models/ (Platt, SHA-256) |   |  EventClock & NumPy sweeps|
+|  Parquet/DuckDB + SQLite/ |   |  LeakageAndBiasDetector,  |   |  Groww SDK + groww/)      |
+|  PostgreSQL metadata      |   |  Placebo & Cost Erosion   |   |  risk/ (12 veto rules)    |
+| src/apexquant/features/   |   | indian_equity_agent/      |   | rust/apexquant_rs/ (PyO3) |
+|  causal tech & binary PIT |   |  research/ (HAC, ADF, FDR)|   |  Backtest loop, EMA grid, |
+|  via `apexquant_rs` Rust  |   |  models/ (Platt, SHA-256) |   |  22-col OHLCV & NSE costs |
 +---------------------------+   +---------------------------+   +---------------------------+
 ```
 
@@ -148,6 +148,11 @@ python -m venv .venv
 # Linux/macOS:        source .venv/bin/activate
 
 pip install -e ".[research,dev]"
+
+# Optional (enabled automatically in Docker/Render): compile PyO3 Rust acceleration wheel
+pip install maturin
+maturin build --release --locked --interpreter python --manifest-path rust/apexquant_rs/Cargo.toml -o rust/wheels
+pip install --force-reinstall --no-deps rust/wheels/apexquant_rs-*.whl
 ```
 
 ### Run Reproducible Offline Examples (`examples/` & `datasets/`)
@@ -169,7 +174,7 @@ python examples/03_nse_cost_impact_stress.py
 # Start local workstation (safe non-execution defaults: RESEARCH_MODE=true, BROKER_TYPE=paper)
 PYTHONPATH=src uvicorn indian_equity_agent.web.app:app --host 127.0.0.1 --port 8000
 ```
-- **Render Blueprint ([`render.yaml`](render.yaml))**: Pre-configured free-tier blueprint with `RESEARCH_MODE=true`, `ALLOW_LIVE_EXECUTION=false`, `BROKER_TYPE=paper`, and health check `/api/research/overview`. When deployed remotely, configure `APEXQUANT_API_TOKEN` in Render env vars to unlock authenticated write calls (`HTTP 401` if unset). Never commit `.env` secrets.
+- **Render Multi-Stage Docker Deployment ([`render.yaml`](render.yaml) & [`Dockerfile`](Dockerfile))**: Builds the `apexquant_rs` PyO3 wheel cleanly inside a `python:3.12-slim` + `rustup` Stage-1 builder image and ships a lightweight Stage-2 runtime image with `RESEARCH_MODE=true`, `ALLOW_LIVE_EXECUTION=false`, `BROKER_TYPE=paper`, and health check `/api/research/overview`. When deployed remotely, configure `APEXQUANT_API_TOKEN` in Render env vars to unlock authenticated write calls (`HTTP 401` if unset). Never commit `.env` secrets.
 
 ---
 
@@ -177,7 +182,17 @@ PYTHONPATH=src uvicorn indian_equity_agent.web.app:app --host 127.0.0.1 --port 8
 
 Every benchmark number below was directly measured on Windows 11 (`Python 3.12.10`, 12 logical CPUs) rather than extrapolated:
 
-### 1. Computational Throughput ([`benchmarks/benchmark_suite.py`](benchmarks/benchmark_suite.py) on 50,000 rows, `seed=42`)
+### 1. Rust PyO3 (`apexquant_rs`) vs Pure Python Hot-Path Speedups ([`benchmarks/benchmark_rust_vs_python.py`](benchmarks/benchmark_rust_vs_python.py))
+| Workload | Pure Python | Compiled Rust (PyO3) | Measured Speedup | Numerical Parity |
+| :--- | ---: | ---: | ---: | :--- |
+| Vectorized EMA crossover grid (`32` pairs x `50` x `5k` bars) | `0.9493s` (`19.37 MB`) | `0.0365s` (`3.83 MB`) | **`26.04x` faster** | Return delta `0.00%` |
+| Chronological sensitivity sweep (`1k` bars x `6` configs) | `2.4744s` (`2.34 MB`) | `0.1034s` (`1.52 MB`) | **`23.92x` faster** | Final capital delta `₹0.02` |
+| `extract_features` (`22` indicators x `100k` rows) | `0.6590s` | `0.0903s` | **`7.29x` faster** | Supertrend diff `0.0` |
+| Portfolio Sharpe/Sortino/DD metrics (`100k` pts, `10k` trades) | `0.0512s` (`11.70 MB`) | `0.0158s` (`1.76 MB`) | **`3.25x` faster** | Sharpe delta `0.0` |
+| `audit_ohlcv_dataframe` + `FeatureRegistry` (`100k` rows) | `0.0671s` / `0.2054s` | `0.0312s` / `0.1065s` | **`2.15x` / `1.93x`** | Exact row & float parity |
+| `simulate_weights` matrix (`5k` bars x `50` assets) | `0.0202s` | `0.0111s` | **`1.81x` faster** | Equity diff `₹0.00` |
+
+### 2. Data Engineering & Analytical Store Throughput ([`benchmarks/benchmark_suite.py`](benchmarks/benchmark_suite.py) on 50,000 rows, `seed=42`)
 | Workload | Benchmark Winner | Measured Baseline | Measured Result |
 | :--- | :--- | :--- | :--- |
 | Rolling feature computation (`50k` rows) | **NumPy 2D Matrix (`0.0005s`, `0.77 MB`)** | Pandas GroupBy (`0.0481s`), Polars (`0.0891s`) | **`96x` faster** than Pandas |
@@ -185,7 +200,7 @@ Every benchmark number below was directly measured on Windows 11 (`Python 3.12.1
 | Parquet write + filtered scan (`50k` rows) | **DuckDB `read_parquet` (`0.0829s`, `4.33 MB`)** | PyArrow write (`3.8743s`, `18.02 MB`) | Fast filtered columnar queries |
 | Parameter sweep (`600 bars x 6 grids`) | **`VectorizedPortfolioEngine` (`0.0529s`, `0.16 MB`)** | `BacktestEngine` (`3.4110s`, `1.85 MB`) | **`64.48x` speedup** |
 
-### 2. Flagship NSE Regime & Feature Stability Study ([`RESEARCH_STUDY.md`](RESEARCH_STUDY.md), `2020–2026`, `8,435` real rows)
+### 3. Flagship NSE Regime & Feature Stability Study ([`RESEARCH_STUDY.md`](RESEARCH_STUDY.md), `2020–2026`, `8,435` real rows)
 - **Regime Volatility Separation**: Causal 2-state HMM filtering separated future 5-day annualized realized volatility out of sample (**21.80% High-Vol vs 10.95% Low-Vol**, Welch $t = 4.2002$, $p = 0.000471$, Hedges' $g = 1.6303$).
 - **Distribution Non-Stationarity**: **11 of 12** engineered features exhibited statistically significant distribution drift across 2020–2023 vs 2023–2026 (`BH FDR < 0.05`), led by 60d rolling volatility (`PSI = 1.1127`) and Amihud illiquidity (`PSI = 1.0792`).
 - **Baselines vs Complex ML**: Across `n = 2,930` OOS rows, **`MajorityClassBaseline` (`Log Loss = 0.6999`, `ROC-AUC = 0.5000`) outperformed** `LogisticL2` (`0.7047`, AUC `0.4976`), `RandomForest` (`0.7040`, AUC `0.4774`), and `GradientBoost` (`0.7043`, AUC `0.4798`), winning or tying `6/8` purged folds.
@@ -208,8 +223,12 @@ Every benchmark number below was directly measured on Windows 11 (`Python 3.12.1
 ruff check src indian_equity_agent tests benchmarks scripts examples
 mypy --check-untyped-defs src indian_equity_agent
 bandit -c pyproject.toml -ll -r src indian_equity_agent
+# Verify compiled PyO3 Rust parity & benchmark script
+pytest tests/test_rust_equivalence_and_parity.py -v
+python benchmarks/benchmark_rust_vs_python.py
+# Core FALSIFY, Groww & Regression Suites
 pytest tests/test_apexquant_falsify.py tests/test_groww_production_integration.py tests/test_audit_regression_fixes.py -v
-# Full suite (163 passed; 4 legacy Windows ProactorEventLoop socketpair tests excluded on Windows)
+# Full suite (180 passed; 4 legacy Windows ProactorEventLoop socketpair tests excluded on Windows)
 pytest tests indian_equity_agent/tests -k "not start_stop and not fast_position and not market_timing_gate and not web_api_endpoints" -q
 ```
 

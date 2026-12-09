@@ -47,6 +47,7 @@ class BacktestEngine:
         execution_timing: Literal["next_open", "close"] = "next_open",
         max_bar_participation_pct: float = 0.05,
         cost_multiplier: float = 1.0,
+        use_rust: bool = True,
     ):
         self.strategy = strategy
         self.initial_capital = initial_capital
@@ -55,7 +56,8 @@ class BacktestEngine:
         self.execution_timing = execution_timing
         self.max_bar_participation_pct = max_bar_participation_pct
         self.cost_multiplier = cost_multiplier
-        self.cost_calculator = IndianCostCalculator()
+        self.use_rust = bool(use_rust)
+        self.cost_calculator = IndianCostCalculator(use_rust=self.use_rust)
 
     @staticmethod
     def _infer_periods_per_year(bars: List[Bar]) -> int:
@@ -111,11 +113,61 @@ class BacktestEngine:
         raw_df.set_index("timestamp", inplace=True)
         # All indicators in extract_features() are strictly causal (no bfill / centering);
         # slicing causal_feat_df.iloc[: i + 1] preserves O(N) runtime with zero look-ahead.
-        causal_feat_df = extract_features(raw_df)
+        causal_feat_df = extract_features(raw_df, use_rust=self.use_rust)
 
         periods_per_year = self._infer_periods_per_year(bars)
         is_daily = len(bars) > 1 and (bars[1].timestamp - bars[0].timestamp).total_seconds() >= 80000
         product_type = ProductType.CNC if is_daily else ProductType.MIS
+
+        from apexquant._rust_backend import (
+            HAS_RUST_BACKEND,
+            extract_builtin_strategy_signals,
+            run_chronological_trade_sim_rust,
+        )
+
+        from ..config import settings as _cfg
+        from ..market_data.calendar import IndianMarketCalendar
+
+        if self.use_rust and HAS_RUST_BACKEND and instrument is None:
+            sig_pack = extract_builtin_strategy_signals(self.strategy, causal_feat_df)
+            if sig_pack is not None:
+                actions, sl_arr, tgt_arr = sig_pack
+                is_sq = (
+                    [IndianMarketCalendar.is_squareoff_time(b.timestamp) for b in bars]
+                    if product_type == ProductType.MIS
+                    else [False] * len(bars)
+                )
+                rs_res = run_chronological_trade_sim_rust(
+                    open_arr=raw_df["open"].to_numpy(dtype=float),
+                    close_arr=raw_df["close"].to_numpy(dtype=float),
+                    volumes_arr=raw_df["volume"].to_numpy(dtype=int),
+                    is_squareoff=is_sq,
+                    actions=actions,
+                    signal_sl=sl_arr,
+                    signal_tgt=tgt_arr,
+                    initial_capital=self.initial_capital,
+                    min_lookback=self.min_lookback,
+                    slippage_pct=self.slippage_pct,
+                    cost_multiplier=self.cost_multiplier,
+                    execution_timing_next_open=(self.execution_timing == "next_open"),
+                    is_mis=(product_type == ProductType.MIS),
+                    periods_per_year=periods_per_year,
+                    risk_free_rate_annual=0.065,
+                    max_risk_pct=risk_engine.position_sizer.max_risk_pct,
+                    max_position_pct=risk_engine.position_sizer.max_position_pct,
+                    max_volume_pct=risk_engine.position_sizer.max_volume_pct,
+                    max_bar_participation_pct=self.max_bar_participation_pct,
+                    max_portfolio_exposure_pct=_cfg.risk.max_portfolio_exposure_pct,
+                    max_daily_loss_pct=_cfg.risk.max_daily_loss_pct,
+                    max_drawdown_pct=_cfg.risk.max_drawdown_pct,
+                    breakeven_trigger_r=exit_manager.breakeven_trigger_r,
+                    min_net_profit_buffer_inr=exit_manager.min_net_profit_buffer_inr,
+                    tick_size=risk_engine.position_sizer.tick_size,
+                    cost_rate_kwargs=self.cost_calculator._cost_rate_kwargs(),
+                )
+                rs_res["symbol"] = symbol
+                rs_res["strategy_name"] = self.strategy.name
+                return rs_res
 
         equity_curve: List[float] = [self.initial_capital]
         bm_base_price = float(bars[self.min_lookback - 1].close)
@@ -241,6 +293,7 @@ class BacktestEngine:
                 order_id="BT_FINAL_EXIT",
                 symbol=symbol,
                 side=OrderSide.SELL if final_long else OrderSide.BUY,
+                product=final_prod,
                 quantity=final_qty,
                 price=bars[-1].close,
             )
@@ -266,6 +319,7 @@ class BacktestEngine:
             trades=trade_logs,
             periods_per_year=periods_per_year,
             benchmark_curve=benchmark_curve,
+            use_rust=self.use_rust,
         )
         metrics["symbol"] = symbol
         metrics["strategy_name"] = self.strategy.name

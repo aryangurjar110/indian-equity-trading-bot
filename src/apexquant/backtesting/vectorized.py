@@ -8,9 +8,15 @@ from typing import Any, Dict, List
 import numpy as np
 import pandas as pd
 
+from .._rust_backend import (
+    HAS_RUST_BACKEND,
+    run_ema_crossover_grid_rust,
+    simulate_weights_rust,
+)
+
 
 class VectorizedPortfolioEngine:
-    """High-speed NumPy matrix portfolio evaluator across multi-asset and parameter grids.
+    """High-speed Rust/NumPy matrix portfolio evaluator across multi-asset and parameter grids.
 
     Strictly enforces causality: weight decided at bar t earns close-to-close return (t -> t+1)
     or open-to-open return shifted by 1 period without any same-bar execution leakage.
@@ -22,21 +28,41 @@ class VectorizedPortfolioEngine:
         one_way_cost_and_slippage_bps: float = 8.0,
         periods_per_year: int = 252,
         risk_free_rate_annual: float = 0.065,
+        use_rust: bool = True,
     ):
         self.initial_capital = float(initial_capital)
         self.fee_rate = float(one_way_cost_and_slippage_bps) / 10000.0
         self.periods_per_year = int(periods_per_year)
         self.risk_free_rate_annual = float(risk_free_rate_annual)
+        self.use_rust = bool(use_rust)
 
     def simulate_weights(
         self,
         close_prices: pd.DataFrame,
         target_weights: pd.DataFrame,
     ) -> Dict[str, Any]:
-        """Simulates aligned (T x N) prices and (T x N) target weights vectorized in NumPy."""
+        """Simulates aligned (T x N) prices and (T x N) target weights cleanly in Rust or NumPy."""
         px = close_prices.astype(float).sort_index()
         w = target_weights.reindex_like(px).fillna(0.0).astype(float)
 
+        if self.use_rust and HAS_RUST_BACKEND and not px.empty:
+            return simulate_weights_rust(
+                close_mat=px.to_numpy(dtype=np.float64),
+                weight_mat=w.to_numpy(dtype=np.float64),
+                initial_capital=self.initial_capital,
+                fee_rate=self.fee_rate,
+                periods_per_year=self.periods_per_year,
+                risk_free_rate_annual=self.risk_free_rate_annual,
+            )
+
+        return self._simulate_weights_py(px, w)
+
+    def _simulate_weights_py(
+        self,
+        px: pd.DataFrame,
+        w: pd.DataFrame,
+    ) -> Dict[str, Any]:
+        """Pure NumPy/Pandas fallback for (T x N) vectorized portfolio simulation."""
         # Normalize row exposure if weights sum > 1.0
         row_sum = w.abs().sum(axis=1).replace(0.0, 1.0)
         scale = np.minimum(1.0, 1.0 / row_sum.to_numpy())[:, None]
@@ -92,17 +118,29 @@ class VectorizedPortfolioEngine:
         slow_windows: List[int],
     ) -> List[Dict[str, Any]]:
         """Runs a full (fast x slow) vectorized parameter sweep across N assets."""
+        px = close_prices.astype(float).sort_index()
+        if self.use_rust and HAS_RUST_BACKEND and not px.empty:
+            return run_ema_crossover_grid_rust(
+                close_mat=px.to_numpy(dtype=np.float64),
+                fast_windows=fast_windows,
+                slow_windows=slow_windows,
+                initial_capital=self.initial_capital,
+                fee_rate=self.fee_rate,
+                periods_per_year=self.periods_per_year,
+                risk_free_rate_annual=self.risk_free_rate_annual,
+            )
+
         results: List[Dict[str, Any]] = []
-        n_assets = max(1, close_prices.shape[1])
+        n_assets = max(1, px.shape[1])
         per_asset_w = 1.0 / n_assets
         for f in fast_windows:
-            ema_f = close_prices.ewm(span=f, adjust=False).mean()
+            ema_f = px.ewm(span=f, adjust=False).mean()
             for s in slow_windows:
                 if f >= s:
                     continue
-                ema_s = close_prices.ewm(span=s, adjust=False).mean()
+                ema_s = px.ewm(span=s, adjust=False).mean()
                 sig = (ema_f > ema_s).astype(float) * per_asset_w
-                sim = self.simulate_weights(close_prices, sig)
+                sim = self._simulate_weights_py(px, sig)
                 results.append({
                     "fast_window": f,
                     "slow_window": s,

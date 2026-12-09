@@ -4,6 +4,18 @@ All notable engineering, data, statistical, modeling, backtesting, security, and
 
 ---
 
+## [3.3.0-rust] — Selective Rust + PyO3 Performance Migration (`2026-12-09`)
+
+### Compiled Rust Acceleration Crate (`rust/apexquant_rs/` + `src/apexquant/_rust_backend.py`)
+- **Profiled Bottleneck Targets Only**: Preserved all high-level FastAPI routes, FALSIFY scientific logic, AI/Agent/AEE workflows, and 12 deterministic risk rules in Python while rewriting only compute-dense numeric kernels into safe pure Rust (`pyo3 0.24.2`, zero `unsafe` blocks, GIL-released `py.allow_threads` execution, `PyBuffer` + `PyBytes` array exchange):
+  - **`backtest.rs`**: `run_chronological_trade_sim_rs` (stateful bar-by-bar simulation with slippage, `PositionSizer` fractional sizing, `ExitManager` stop/target/1.5R trailing SL/15:15 MIS squareoff precedence, liquidity caps, and exact NSE charges), `run_ema_crossover_grid_rs` (`8M+` bar EMA grid sweep with cached unique windows), and `simulate_weights_rs` (`T x N` portfolio simulation).
+  - **`features.rs`**: `compute_extract_features_packed_rs` (22 indicators + Supertrend bar-by-bar state machine), `compute_market_features_packed_rs` (16 `FeatureRegistry` causal indicators), and `audit_ohlcv_arrays_rs` (1-pass structural OHLCV invariant & outlier jump scanner). Also fixed a subtle Python NaN-row masking omission in `src/apexquant/data/validation/auditor.py` and missing `product=final_prod` on forced final exits in `indian_equity_agent/backtest/engine.py`.
+  - **`portfolio.rs`**: `calculate_performance_metrics_rs` (drawdown duration, `ddof=1` Sharpe/Sortino/Calmar, benchmark excess & Information Ratio) and `calculate_single_leg_costs_rs` / `calculate_roundtrip_costs_rs`.
+- **Transparent Fallback & Telemetry**: All accelerated modules retain `use_rust: bool = True` and cleanly fall back to original pure-Python implementations if `apexquant_rs` is absent; `/api/research/health` and `/api/research/reports` report active Rust extension status via `get_environment_manifest()`.
+- **Multi-Stage Render Deployment & Parity Verification**: Updated [`Dockerfile`](Dockerfile) and [`render.yaml`](render.yaml) to multi-stage Rust+Python Docker builds (`rust-builder` -> slim runtime image) with [`benchmarks/benchmark_rust_vs_python.py`](benchmarks/benchmark_rust_vs_python.py) (`1.81x–26.04x` verified speedups) and [`tests/test_rust_equivalence_and_parity.py`](tests/test_rust_equivalence_and_parity.py) (`17 passed`).
+
+---
+
 ## [3.2.0-groww] — Official Groww Trade API Production Readiness (`2026-12-09`)
 
 ### New Modular Groww Capabilities (`indian_equity_agent/execution/groww/`)

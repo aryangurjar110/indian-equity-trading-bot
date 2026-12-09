@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Iterable, List, Optional, Tuple
+import numpy as np
 import pandas as pd
 
 from indian_equity_agent.market_data.calendar import IndianMarketCalendar
+from ..._rust_backend import HAS_RUST_BACKEND, get_rust_module
 from ...core.schemas import CorporateActionRecord, DataQualityReport
 
 
@@ -20,6 +22,7 @@ def audit_ohlcv_dataframe(
     reference_time: Optional[datetime] = None,
     outlier_jump_pct: float = 0.22,
     known_actions: Optional[Iterable[CorporateActionRecord]] = None,
+    use_rust: bool = True,
 ) -> Tuple[pd.DataFrame, DataQualityReport]:
     """Audits and normalizes OHLCV frames without fabricating missing rows."""
     warnings: List[str] = []
@@ -57,40 +60,83 @@ def audit_ohlcv_dataframe(
         warnings.append("Input timestamps were non-monotonic; sorted chronologically.")
 
     numeric_cols = [c for c in ("open", "high", "low", "close", "volume") if c in work.columns]
-    missing_count = int(work[numeric_cols].isna().sum().sum())
-    total_cells = max(1, len(work) * len(numeric_cols))
-    missing_pct = round(missing_count / total_cells * 100.0, 2)
-    if missing_count > 0:
-        warnings.append(f"Found {missing_count} missing OHLCV cells ({missing_pct}%).")
+    rs_mod = get_rust_module()
+    if (
+        use_rust
+        and HAS_RUST_BACKEND
+        and rs_mod is not None
+        and len(numeric_cols) == 5
+        and not work.empty
+    ):
+        ts_ns = work.index.as_unit("ns").asi8
+        audit_res = rs_mod.audit_ohlcv_arrays_rs(
+            np.ascontiguousarray(ts_ns, dtype=np.int64),
+            np.ascontiguousarray(work["open"], dtype=np.float64),
+            np.ascontiguousarray(work["high"], dtype=np.float64),
+            np.ascontiguousarray(work["low"], dtype=np.float64),
+            np.ascontiguousarray(work["close"], dtype=np.float64),
+            np.ascontiguousarray(work["volume"], dtype=np.float64),
+            float(outlier_jump_pct),
+        )
+        missing_count = int(audit_res["missing_cell_count"])
+        total_cells = max(1, len(work) * len(numeric_cols))
+        missing_pct = round(missing_count / total_cells * 100.0, 2)
+        if missing_count > 0:
+            warnings.append(f"Found {missing_count} missing OHLCV cells ({missing_pct}%).")
 
-    invalid_mask = (
-        (work["open"] <= 0)
-        | (work["high"] <= 0)
-        | (work["low"] <= 0)
-        | (work["close"] <= 0)
-        | (work["high"] < work["low"])
-        | (work["high"] < work[["open", "close"]].max(axis=1))
-        | (work["low"] > work[["open", "close"]].min(axis=1))
-        | (work["volume"] < 0)
-    )
-    invalid_count = int(invalid_mask.fillna(True).sum())
-    if invalid_count > 0:
-        warnings.append(f"Excluded {invalid_count} rows failing OHLC structural integrity invariants.")
-        work = work[~invalid_mask.fillna(True)]
+        invalid_arr = np.asarray(audit_res["invalid_mask"], dtype=bool)
+        invalid_count = int(invalid_arr.sum())
+        # Map jump indices back cleanly to original work index before filtering
+        jump_orig_positions = [int(idx) for idx in audit_res["jump_indices"]]
+        jump_timestamps = [work.index[idx] for idx in jump_orig_positions]
+        if invalid_count > 0:
+            warnings.append(f"Excluded {invalid_count} rows failing OHLC structural integrity invariants.")
+            work = work.iloc[~invalid_arr]
 
-    # Unexplained single-bar jump audit (distinguishing likely unadjusted splits or corrupted ticks)
-    action_dates = {a.ex_date.date() for a in (known_actions or [])}
-    outlier_jump_count = 0
-    if len(work) > 1:
-        pct_moves = work["close"].astype(float).pct_change().abs()
-        jump_idx = pct_moves[pct_moves > outlier_jump_pct].index
-        unexplained = [ts for ts in jump_idx if ts.date() not in action_dates]
+        action_dates = {a.ex_date.date() for a in (known_actions or [])}
+        unexplained = [ts for ts in jump_timestamps if ts.date() not in action_dates]
         outlier_jump_count = len(unexplained)
         if outlier_jump_count > 0:
             warnings.append(
                 f"Detected {outlier_jump_count} unexplained adjacent close jumps > {outlier_jump_pct*100:.0f}% "
                 "(check for unadjusted splits/bonuses or corrupted vendor bars)."
             )
+    else:
+        missing_count = int(work[numeric_cols].isna().sum().sum())
+        total_cells = max(1, len(work) * len(numeric_cols))
+        missing_pct = round(missing_count / total_cells * 100.0, 2)
+        if missing_count > 0:
+            warnings.append(f"Found {missing_count} missing OHLCV cells ({missing_pct}%).")
+
+        invalid_mask = (
+            work[numeric_cols].isna().any(axis=1)
+            | (work["open"] <= 0)
+            | (work["high"] <= 0)
+            | (work["low"] <= 0)
+            | (work["close"] <= 0)
+            | (work["high"] < work["low"])
+            | (work["high"] < work[["open", "close"]].max(axis=1))
+            | (work["low"] > work[["open", "close"]].min(axis=1))
+            | (work["volume"] < 0)
+        )
+        invalid_count = int(invalid_mask.fillna(True).sum())
+        if invalid_count > 0:
+            warnings.append(f"Excluded {invalid_count} rows failing OHLC structural integrity invariants.")
+            work = work[~invalid_mask.fillna(True)]
+
+        # Unexplained single-bar jump audit (distinguishing likely unadjusted splits or corrupted ticks)
+        action_dates = {a.ex_date.date() for a in (known_actions or [])}
+        outlier_jump_count = 0
+        if len(work) > 1:
+            pct_moves = work["close"].astype(float).pct_change(fill_method=None).abs()
+            jump_idx = pct_moves[pct_moves > outlier_jump_pct].index
+            unexplained = [ts for ts in jump_idx if ts.date() not in action_dates]
+            outlier_jump_count = len(unexplained)
+            if outlier_jump_count > 0:
+                warnings.append(
+                    f"Detected {outlier_jump_count} unexplained adjacent close jumps > {outlier_jump_pct*100:.0f}% "
+                    "(check for unadjusted splits/bonuses or corrupted vendor bars)."
+                )
 
     ref_dt = IndianMarketCalendar.to_ist(reference_time or IndianMarketCalendar.now_ist())
     stale_age: Optional[float] = None
