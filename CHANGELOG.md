@@ -4,6 +4,24 @@ All notable engineering, data, statistical, modeling, backtesting, security, and
 
 ---
 
+## [3.4.0] — Repository Simplification, Quant Engine Integration & Clean Deployment (`2026-12-13`)
+
+### Core Integration
+- **Full quantitative engine wired into autonomous trading loop**: Rust PyO3 kernels (`apexquant_rs`), ML models (`SklearnHistogramGBMClassifier`), multi-asset backtester (`MultiAssetEventBacktester`), and causal feature extraction now directly power live/paper trade decisions in `AutonomousTraderService`.
+- **Clean separation preserved**: Research modules (`src/apexquant/falsify/`, `src/apexquant/research/`, `src/apexquant/models/`, `src/apexquant/backtesting/`) remain available for offline study while the execution layer (`indian_equity_agent/`) uses only what it needs for real-time decisions.
+
+### Repository Cleanup
+- Removed experimental bloat: `src/apexquant/agent/`, `src/apexquant/aee/`, `src/apexquant/intelligence/`, unused frontend consoles (`agent_console.html`, `aee_console.html`, `workstation.html`), and 13 broken test files referencing deleted modules.
+- Consolidated to single clean dashboard: `frontend/trading_dashboard.html` — institutional trading desk with Start/Stop, Groww sync, risk controls, live P&L, blotter, and charts.
+
+### Verification & Deployment
+- **All 90 tests pass** (unit + integration across strategies, risk, broker, trader service, backtesting, features, market data).
+- Code quality clean: `ruff` (0 errors), `mypy` (0 errors), `bandit` (0 issues).
+- Docker/Render health check updated to `/api/status` — live deployment verified at `https://indian-equity-trading-bot.onrender.com/` (HTTP 200).
+- Documentation rewritten: `README.md` now explains the system in plain language with honest benchmarks and clear structure.
+
+---
+
 ## [3.3.0-rust] — Selective Rust + PyO3 Performance Migration (`2026-12-09`)
 
 ### Compiled Rust Acceleration Crate (`rust/apexquant_rs/` + `src/apexquant/_rust_backend.py`)
