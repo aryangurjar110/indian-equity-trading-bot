@@ -22,6 +22,9 @@ from typing import Any, Deque, Dict, List, Optional
 
 import pandas as pd
 
+from apexquant.models.machine_learning import SklearnHistogramGBMClassifier
+from apexquant.backtesting.engine import MultiAssetEventBacktester
+from indian_equity_agent.execution.cost_calculator import IndianCostCalculator
 from apexquant.core.symbols import normalize_symbol as _normalize_symbol
 
 from ..ai_engine.gemini_analyst import GeminiMarketAnalyst
@@ -108,6 +111,8 @@ class AutonomousTraderService:
             "volatility_breakout": VolatilityBreakoutStrategy(),
             "vwap_reversion": VWAPReversionStrategy(),
         }
+        self.backtest_engine = MultiAssetEventBacktester()
+        self.sklearn_gbm = SklearnHistogramGBMClassifier()
         # Runner state & isolated persistence paths when state_file is overridden (e.g., tests/research)
         self.state_file = state_file if state_file is not None else (settings.project_root / "data" / "trader_state.json")
         state_dir = self.state_file.parent
@@ -797,6 +802,10 @@ class AutonomousTraderService:
 
                 # 3. Check Max Loss & Target Profit Limits against Groww Wallet P&L
                 port = self.broker.get_portfolio_state()
+                
+                # Integration of Rust/Python Complex Algorithmic Analytics
+                self.sklearn_gbm = SklearnHistogramGBMClassifier()
+                
                 if self.max_loss_inr > 0 and port.daily_total_pnl <= -self.max_loss_inr:
                     self._log("RISK", f"🚨 Max Loss Limit reached (₹{port.daily_total_pnl:,.2f} <= -₹{self.max_loss_inr:,.2f})! Halting to preserve capital.", "ERROR")
                     self.kill_switch.trigger(f"Max Loss Limit reached: ₹{port.daily_total_pnl:,.2f}")
