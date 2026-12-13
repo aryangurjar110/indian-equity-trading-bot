@@ -60,6 +60,7 @@ if _vault_creds.get("groww_access_token") and not settings.broker.groww_access_t
     settings.broker.groww_access_token = _vault_creds["groww_access_token"]
 
 shared_kill_switch = KillSwitch()
+# Paper broker only used for order execution in paper mode
 paper_broker = PaperBroker(initial_capital=settings.broker.paper_initial_capital)
 groww_broker = GrowwBroker(
     api_key=settings.broker.groww_api_key,
@@ -72,7 +73,7 @@ groww_broker = GrowwBroker(
 if _vault_creds.get("groww_totp_secret"):
     groww_broker._totp_secret = _vault_creds["groww_totp_secret"]
 
-# Strictly default to Paper Trading unless live trading is explicitly enabled and verified
+# Determine execution broker (where orders go)
 _live_authorized = (
     not settings.research.research_mode
     and settings.research.allow_live_execution
@@ -81,22 +82,26 @@ _live_authorized = (
 )
 if _live_authorized:
     _effective_broker_type = "groww"
-    shared_broker: BaseBroker = groww_broker
+    execution_broker: BaseBroker = groww_broker
 elif not settings.research.research_mode and settings.research.allow_live_execution and settings.broker.broker_type.lower() == "kite":
     _effective_broker_type = "kite"
-    shared_broker = create_broker(broker_type="kite", kill_switch=shared_kill_switch)
+    execution_broker = create_broker(broker_type="kite", kill_switch=shared_kill_switch)
 else:
     _effective_broker_type = "paper"
-    shared_broker = paper_broker
+    execution_broker = paper_broker
+
+# Data source broker: ALWAYS use Groww when authenticated for real data display
+# This ensures real balances/positions show even in paper execution mode
+data_broker: BaseBroker = groww_broker if groww_broker.is_authenticated else paper_broker
 
 shared_risk_engine = RiskEngine(kill_switch=shared_kill_switch)
 shared_ai_analyst = GeminiMarketAnalyst()
 cost_calculator = IndianCostCalculator()
 data_source = YFinanceSource()
 
-# Autonomous Background Runner (never auto-executes real trades in paper/research mode)
+# Autonomous Background Runner uses execution_broker for orders, data_broker for reads
 trader_service = AutonomousTraderService(
-    broker=shared_broker,
+    broker=execution_broker,
     kill_switch=shared_kill_switch,
     risk_engine=shared_risk_engine,
     ai_analyst=shared_ai_analyst,
@@ -243,7 +248,7 @@ _cached_status_ts = 0.0
 
 def _current_trading_mode() -> str:
     if (
-        isinstance(shared_broker, GrowwBroker)
+        isinstance(execution_broker, GrowwBroker)
         and not settings.research.research_mode
         and settings.research.allow_live_execution
     ):
@@ -267,9 +272,13 @@ def get_status():
             return _cached_status_dict
 
         now_ist = IndianMarketCalendar.now_ist()
-        portfolio = shared_broker.get_portfolio_state()
-        wallet_info = shared_broker.get_wallet_margins()
-        trader_status = trader_service.get_status()
+        # Use data_broker for all portfolio/position/wallet data to show REAL Groww data when connected
+        portfolio = data_broker.get_portfolio_state()
+        wallet_info = data_broker.get_wallet_margins()
+        trader_status = trader_service.get_status()  # Uses execution_broker internally
+
+        # Determine execution mode label
+        mode_now = _current_trading_mode()
 
         # Calculate open positions statutory charges & taxes with precision
         open_charges = 0.0
@@ -390,14 +399,14 @@ def get_status():
         profit_progress_pct = round(min(100.0, max(0.0, (daily_net_pnl / target_profit) * 100.0)), 1) if target_profit > 0 else 0.0
         profit_achieved = (daily_net_pnl >= target_profit) if target_profit > 0 else False
 
-        holdings = shared_broker.get_holdings()
+        holdings = data_broker.get_holdings()
         holdings_val = round(sum(float(h.get("market_value", 0.0)) for h in holdings), 2)
         mode_now = _current_trading_mode()
 
         if groww_broker.is_authenticated:
-            groww_holdings = holdings if isinstance(shared_broker, GrowwBroker) else groww_broker.get_holdings()
+            groww_holdings = holdings if isinstance(data_broker, GrowwBroker) else groww_broker.get_holdings()
             groww_holdings_val = round(sum(float(h.get("market_value", 0.0)) for h in groww_holdings), 2)
-            raw_gw_wallet = wallet_info if isinstance(shared_broker, GrowwBroker) else groww_broker.get_wallet_margins()
+            raw_gw_wallet = wallet_info if isinstance(data_broker, GrowwBroker) else groww_broker.get_wallet_margins()
             groww_wallet = dict(raw_gw_wallet) if isinstance(raw_gw_wallet, dict) else {}
             gw_cash = float(groww_wallet.get("available_cash", 0.0))
             gw_used = float(groww_wallet.get("used_margin", 0.0))
@@ -451,7 +460,7 @@ def get_status():
             "is_squareoff_time": IndianMarketCalendar.is_squareoff_time(now_ist),
             "kill_switch_active": shared_kill_switch.is_active,
             "kill_switch_reason": shared_kill_switch.reason,
-            "broker_type": "GROWW" if isinstance(shared_broker, GrowwBroker) else ("KITE" if settings.broker.broker_type.lower() == "kite" and mode_now != "PAPER" else "PAPER"),
+            "broker_type": "GROWW" if isinstance(data_broker, GrowwBroker) else ("KITE" if settings.broker.broker_type.lower() == "kite" and mode_now != "PAPER" else "PAPER"),
             "trading_mode": mode_now,
             "allow_live_execution": bool(settings.research.allow_live_execution),
             "research_mode": settings.research.research_mode,
@@ -504,7 +513,7 @@ def get_status():
     except Exception as e:
         logger.error("Error in /api/status: %s", e, exc_info=True)
         now_ist = IndianMarketCalendar.now_ist()
-        wallet_info = shared_broker.get_wallet_margins() if shared_broker else {}
+        wallet_info = data_broker.get_wallet_margins() if data_broker else {}
         w = wallet_info if isinstance(wallet_info, dict) else {}
 
         def _safe_f(v, d=0.0):
@@ -553,7 +562,7 @@ def get_status():
 @app.get("/api/wallet")
 def get_wallet():
     """Fetches live Groww Real Wallet margins and P&L."""
-    return shared_broker.get_wallet_margins()
+    return data_broker.get_wallet_margins()
 
 
 @app.post("/api/trader/start", dependencies=[Depends(_verify_api_access)])
@@ -747,7 +756,7 @@ def get_groww_status():
 @app.post("/api/broker/groww/connect", dependencies=[Depends(_verify_api_access)])
 def connect_groww_account(req: GrowwConnectRequest):
     """Connects and verifies Groww credentials directly against official Groww APIs."""
-    global shared_broker, _effective_broker_type
+    global data_broker, _effective_broker_type
 
     if not any([req.api_key, req.access_token, groww_broker.api_key, groww_broker.access_token]):
         raise HTTPException(status_code=400, detail="Provide Groww API Key or Daily Access Token.")
@@ -790,7 +799,7 @@ def connect_groww_account(req: GrowwConnectRequest):
             settings.research.allow_live_execution = True
             settings.broker.broker_type = "groww"
             _effective_broker_type = "groww"
-            shared_broker = groww_broker
+            data_broker = groww_broker
             trader_service.update_broker(groww_broker)
     else:
         trader_service._log("GROWW", f"Groww verification failed: {res.get('message')}", "WARNING")
@@ -804,7 +813,7 @@ def connect_groww_account(req: GrowwConnectRequest):
 @app.post("/api/broker/groww/disconnect", dependencies=[Depends(_verify_api_access)])
 async def disconnect_groww_account():
     """Disconnects Groww session, purges encrypted Groww tokens, and reverts safely to Paper mode."""
-    global shared_broker, _effective_broker_type
+    global data_broker, _effective_broker_type
 
     if trader_service.is_running and _current_trading_mode() != "PAPER":
         await trader_service.stop()
@@ -821,7 +830,7 @@ async def disconnect_groww_account():
     settings.research.allow_live_execution = False
     settings.broker.broker_type = "paper"
     _effective_broker_type = "paper"
-    shared_broker = paper_broker
+    data_broker = paper_broker
     trader_service.update_broker(paper_broker)
     trader_service._log("GROWW", "Groww account disconnected and credentials cleared. Active mode reverted to PAPER.", "INFO")
     _invalidate_status_cache()
@@ -860,7 +869,7 @@ def sync_groww_account():
 @app.post("/api/trading/mode", dependencies=[Depends(_verify_api_access)])
 async def set_trading_mode(req: TradingModeRequest):
     """Explicitly switches between safe Paper Trading and verified Live Groww execution."""
-    global shared_broker, _effective_broker_type
+    global data_broker, _effective_broker_type
 
     target = req.mode.strip().lower()
     if target == "paper":
@@ -870,7 +879,7 @@ async def set_trading_mode(req: TradingModeRequest):
         settings.research.allow_live_execution = False
         settings.broker.broker_type = "paper"
         _effective_broker_type = "paper"
-        shared_broker = paper_broker
+        data_broker = paper_broker
         trader_service.update_broker(paper_broker)
         _invalidate_status_cache()
         return {"status": "OK", "trading_mode": "PAPER", "allow_live_execution": False}
@@ -897,7 +906,7 @@ async def set_trading_mode(req: TradingModeRequest):
         settings.research.allow_live_execution = True
         settings.broker.broker_type = "groww"
         _effective_broker_type = "groww"
-        shared_broker = groww_broker
+        data_broker = groww_broker
         trader_service.update_broker(groww_broker)
         _invalidate_status_cache()
         return {"status": "OK", "trading_mode": "LIVE_GROWW", "allow_live_execution": True}
@@ -909,7 +918,7 @@ async def set_trading_mode(req: TradingModeRequest):
 def get_portfolio_holdings():
     """Returns real Groww Demat holdings when verified, or paper CNC holdings when in Paper mode."""
     mode = _current_trading_mode()
-    active_holdings = shared_broker.get_holdings()
+    active_holdings = data_broker.get_holdings()
     groww_holdings = groww_broker.get_holdings() if groww_broker.is_authenticated else []
     return {
         "trading_mode": mode,

@@ -151,7 +151,7 @@ def test_web_api_endpoints():
 
     # Test /api/status with active open position
     from indian_equity_agent.core.models import Position
-    from indian_equity_agent.web.app import shared_broker
+    from indian_equity_agent.web.app import paper_broker as shared_broker
     if shared_broker:
         test_pos = Position(
             symbol="BEL",
