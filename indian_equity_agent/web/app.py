@@ -419,11 +419,13 @@ def get_status():
 
         if mode_now == "LIVE_GROWW" and isinstance(wallet_info, dict):
             tot_val = round(float(groww_wallet.get("total_account_value", 0.0)), 2)
+            active_cash = float(groww_wallet.get("available_cash", 0.0))
         else:
+            active_cash = round(portfolio.cash, 2)
             tot_val = max(
                 0.0,
                 round(
-                    portfolio.cash
+                    active_cash
                     + total_unrealized_pnl
                     + holdings_val
                     + (wallet_info.get("used_margin", 0.0) if isinstance(wallet_info, dict) else 0.0),
@@ -460,7 +462,7 @@ def get_status():
             "wallet": wallet_info,
             "risk_limits": shared_risk_engine.get_limits(),
             "portfolio": {
-                "cash": round(portfolio.cash, 2),
+                "cash": active_cash,
                 "total_portfolio_value": tot_val,
                 "total_equity": tot_val,
                 "holdings_value": holdings_val,
