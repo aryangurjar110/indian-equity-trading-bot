@@ -316,9 +316,8 @@
             <span id="mode-pill-text">PAPER TRADING</span>
           </div>
           <div class="status-pill paper" id="groww-pill" title="Groww API Connection">
-            <span id="groww-pill-text">GROWW: UNCONFIGURED</span>
+            <span id="groww-pill-text">GROWW: DISCONNECTED</span>
           </div>
-          <input type="password" id="api-token-input" class="api-token-input mono" placeholder="API Token" aria-label="API Bearer Token">
           <button id="kill-btn" class="btn btn-danger btn-sm" onclick="openKillSwitchModal()">KILL SWITCH</button>
         </div>
       </div>
@@ -329,7 +328,7 @@
       <div class="container">
 
         <!-- KPI CARDS -->
-        <section class="grid grid-5" id="kpi-section" aria-label="Account Overview">
+        <section class="grid grid-4" id="kpi-section" aria-label="Account Overview">
           <!-- Real Groww Balance -->
           <article class="card" id="card-groww-balance">
             <div class="card-header">
@@ -338,29 +337,6 @@
             </div>
             <div class="card-value" id="stat-groww-total">Connect Groww API</div>
             <div class="card-sub" id="stat-groww-sub">Free Cash: — &nbsp;|&nbsp; Demat: —</div>
-          </article>
-
-          <!-- Active Desk Equity -->
-          <article class="card">
-            <div class="card-header">
-              <span class="card-label">Active Desk Equity</span>
-              <span class="status-pill paper hidden" id="desk-mode-pill"><span>PAPER</span></span>
-            </div>
-            <div class="card-value mono" id="stat-equity">INR 0.00</div>
-            <div class="card-row">
-              <div class="card-row-item">
-                <span class="card-row-label">Cash</span>
-                <span class="card-row-value mono" id="stat-cash">INR 0.00</span>
-              </div>
-              <div class="card-row-item">
-                <span class="card-row-label">Holdings</span>
-                <span class="card-row-value mono" id="stat-holdings">INR 0.00</span>
-              </div>
-              <div class="card-row-item">
-                <span class="card-row-label">Exposure</span>
-                <span class="card-row-value mono" id="stat-exposure">0.0%</span>
-              </div>
-            </div>
           </article>
 
           <!-- Day P&L -->
@@ -381,28 +357,6 @@
               <div class="card-row-item">
                 <span class="card-row-label">Brokerage | Tax</span>
                 <span class="card-row-value mono dim" id="stat-charges-breakdown">0 | 0</span>
-              </div>
-            </div>
-          </article>
-
-          <!-- Profit Goal -->
-          <article class="card">
-            <div class="card-header">
-              <span class="card-label">Profit Goal &amp; Drawdown</span>
-              <span class="card-row-value mono" id="stat-target-pct">0.0%</span>
-            </div>
-            <div class="card-value mono" id="stat-profit-remaining">INR 10,000.00</div>
-            <div style="height: 4px; background: var(--border); border-radius: 2px; margin-top: 8px; overflow: hidden;">
-              <div id="stat-target-bar" style="width: 0%; height: 100%; background: var(--blue); border-radius: 2px; transition: width 300ms ease, background 200ms ease;"></div>
-            </div>
-            <div class="card-row">
-              <div class="card-row-item">
-                <span class="card-row-label">Target</span>
-                <span class="card-row-value mono" id="stat-target-goal">INR 10,000</span>
-              </div>
-              <div class="card-row-item">
-                <span class="card-row-label">Drawdown</span>
-                <span class="card-row-value mono" id="stat-drawdown">0.0% / 6.0%</span>
               </div>
             </div>
           </article>
@@ -807,6 +761,7 @@
     <!-- FOOTER -->
     <footer style="padding: 16px 20px; border-top: 1px solid var(--border); background: var(--bg-elevated); text-align: center;">
       <p class="dim mono" style="font-size: 11px; margin: 0;">ApexQuant Trading Desk v3.2.0 · <span id="footer-status">Paper Simulation</span> · Encrypted via Fernet · <a href="https://github.com/aryangurjar110/indian-equity-trading-bot" target="_blank" rel="noopener" style="color: var(--text-muted);">Source</a></p>
+      <p class="dim mono" style="font-size: 10px; margin: 4px 0 0;">Server IP: <span id="server-ip" class="mono">—</span> · Data: NSE Observed (yfinance) · Paper Simulation: Local Engine</p>
     </footer>
   </div>
 
@@ -1107,6 +1062,7 @@
         setClass($('kill-btn'), 'btn btn-sm btn-danger');
         $('kill-btn').textContent = 'KILL SWITCH';
         setText('footer-status', isLive ? 'Live Execution' : 'Paper Simulation');
+        if (data.server_ip) setText('server-ip', data.server_ip);
       }
 
       // Render sub-components
@@ -1700,16 +1656,19 @@
         modePill.classList.add('hidden');
       }
       
-      // Update KPI Labels
+            // Update KPI Labels
       const growwStatus = document.getElementById('groww-card-status');
       if (isGroww) {
-        growwStatus.innerHTML = '<span>LIVE</span>';
-        growwStatus.className = 'status-pill live';
+        growwStatus.innerHTML = '<span class="status-pill live">VERIFIED</span>';
       } else {
-        growwStatus.innerHTML = '<span>NOT LINKED</span>';
-        growwStatus.className = 'status-pill paper';
+        growwStatus.innerHTML = '<span class="status-pill paper">NOT LINKED</span>';
       }
+
+      // Update footer
+      setText('server-ip', data.server_ip || '—');
+      setText('footer-status', isLive ? 'Live Execution' : 'Paper Simulation');
     }
-  </script>
+  }
+</script>
 </body>
 </html>

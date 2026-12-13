@@ -13,6 +13,10 @@ from __future__ import annotations
 import logging
 import os
 import time
+import urllib.error
+
+# Get public IP for Groww whitelist
+import urllib.request
 import uuid
 from contextlib import asynccontextmanager
 from typing import Any, Dict, List, Optional
@@ -41,6 +45,19 @@ from ..market_data.yfinance_source import YFinanceSource
 from ..risk.engine import RiskEngine
 from ..risk.kill_switch import KillSwitch
 from .trader_service import AutonomousTraderService
+
+
+def get_public_ip() -> str:
+    """Get server's public IP address."""
+    try:
+        with urllib.request.urlopen("https://api.ipify.org", timeout=5) as response:  # nosec B310
+            return response.read().decode("utf-8").strip()
+    except Exception:
+        try:
+            with urllib.request.urlopen("https://ifconfig.me", timeout=5) as response:  # nosec B310
+                return response.read().decode("utf-8").strip()
+        except Exception:
+            return "Unknown"
 
 configure_structured_logging(json_format=True)
 logger = logging.getLogger("indian_equity_agent.web")
@@ -470,6 +487,7 @@ def get_status():
             "trader": trader_status,
             "wallet": wallet_info,
             "risk_limits": shared_risk_engine.get_limits(),
+            "server_ip": get_public_ip(),
             "portfolio": {
                 "cash": active_cash,
                 "total_portfolio_value": tot_val,
@@ -534,6 +552,7 @@ def get_status():
             "ai_enabled": settings.ai.enable_ai_analysis and bool(settings.ai.api_key),
             "trader": trader_service.get_status(),
             "wallet": w,
+            "server_ip": get_public_ip(),
             "portfolio": {
                 "cash": _safe_f(w.get("available_cash"), 0.0),
                 "total_portfolio_value": _safe_f(w.get("total_equity"), 0.0),
