@@ -7,6 +7,7 @@ and strict position & portfolio state management.
 from __future__ import annotations
 
 import logging
+from datetime import date, datetime
 from typing import Dict, List, Optional
 
 from ..config import settings
@@ -18,7 +19,7 @@ from ..core.models import (
     Position,
     ProductType,
 )
-from ..market_data.calendar import IndianMarketCalendar
+from ..market_data.calendar import IST, IndianMarketCalendar
 from .base_broker import BaseBroker
 from .cost_calculator import IndianCostCalculator
 
@@ -39,6 +40,7 @@ class PaperBroker(BaseBroker):
         self.daily_starting_equity = self.capital
         self.daily_realized_pnl = 0.0
         self.slippage_pct = slippage_pct if slippage_pct is not None else settings.broker.paper_slippage_pct
+        self._current_session_date: Optional[date] = None
 
         self.positions: Dict[str, Position] = {}
         self.orders: Dict[str, Order] = {}
@@ -60,6 +62,25 @@ class PaperBroker(BaseBroker):
             positions=self.positions.copy(),
             open_orders={k: v for k, v in self.orders.items() if v.status == OrderStatus.OPEN},
         )
+
+    def sync_session(self, bar_dt: datetime, current_equity: Optional[float] = None) -> bool:
+        """Resets daily realized P&L and daily starting equity when crossing into a new IST session."""
+        if bar_dt.tzinfo is not None:
+            session_date = bar_dt.astimezone(IST).date()
+        else:
+            session_date = bar_dt.date()
+
+        if self._current_session_date is None:
+            self._current_session_date = session_date
+            return False
+
+        if session_date != self._current_session_date:
+            self._current_session_date = session_date
+            self.daily_realized_pnl = 0.0
+            eq = current_equity if current_equity is not None else self.get_portfolio_state().total_equity
+            self.daily_starting_equity = round(float(eq), 2)
+            return True
+        return False
 
     def update_market_price(self, symbol: str, current_price: float) -> None:
         """Updates current price of an open position for MTM valuation."""
@@ -144,7 +165,7 @@ class PaperBroker(BaseBroker):
                 )
                 gross_pnl = trade_costs["gross_pnl"]
                 net_pnl = trade_costs["net_pnl"]
-                self.daily_realized_pnl += gross_pnl
+                self.daily_realized_pnl += net_pnl
                 self.cash += (order.quantity * fill_price) - trade_costs["total_charges"]
                 logger.info(
                     f"Closed paper Long {order.symbol}: Fill ₹{fill_price:.2f}, Gross PnL: ₹{gross_pnl:.2f}, Net PnL: ₹{net_pnl:.2f} (Total Charges: ₹{trade_costs['total_charges']:.2f})"
@@ -162,7 +183,7 @@ class PaperBroker(BaseBroker):
                 )
                 gross_pnl = trade_costs["gross_pnl"]
                 net_pnl = trade_costs["net_pnl"]
-                self.daily_realized_pnl += gross_pnl
+                self.daily_realized_pnl += net_pnl
                 self.cash -= (order.quantity * fill_price) + trade_costs["total_charges"]
                 logger.info(
                     f"Closed paper Short {order.symbol}: Fill ₹{fill_price:.2f}, Gross PnL: ₹{gross_pnl:.2f}, Net PnL: ₹{net_pnl:.2f} (Total Charges: ₹{trade_costs['total_charges']:.2f})"

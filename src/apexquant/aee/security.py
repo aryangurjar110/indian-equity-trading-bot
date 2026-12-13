@@ -22,13 +22,23 @@ PROTECTED_PATH_PREFIXES: Tuple[str, ...] = (
     "src/apexquant/aee/security.py",
     "src/apexquant/aee/git_ops.py",
     "src/apexquant/aee/storage.py",
+    "src/apexquant/aee/quant_auditor.py",
+    "src/apexquant/aee/scoring.py",
     "src/apexquant/api/credentials.py",
     "src/apexquant/api/security.py",
     "src/apexquant/agent/security.py",
     "src/apexquant/core/config.py",
+    "src/apexquant/falsify/",
+    "src/apexquant/backtesting/",
+    "src/apexquant/research/",
     "indian_equity_agent/config.py",
     "indian_equity_agent/risk/",
     "indian_equity_agent/execution/",
+    "indian_equity_agent/backtest/",
+    "indian_equity_agent/research/",
+    "rust/",
+    "tests/",
+    "benchmarks/",
 )
 
 ALLOWED_MODIFIABLE_EXTENSIONS: Tuple[str, ...] = (".py",)

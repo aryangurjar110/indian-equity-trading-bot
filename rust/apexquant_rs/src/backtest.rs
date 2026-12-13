@@ -426,6 +426,7 @@ struct TradeCostRow {
     sell_value: f64,
     turnover: f64,
     brokerage: f64,
+    dp_charges: f64,
     stt: f64,
     exchange_charges: f64,
     sebi_charges: f64,
@@ -526,8 +527,11 @@ fn position_size_qty(
 #[pyfunction]
 #[pyo3(signature = (
     open,
+    high,
+    low,
     close,
     volumes,
+    session_days,
     is_squareoff,
     actions,
     signal_sl,
@@ -561,14 +565,19 @@ fn position_size_qty(
     ipft_turnover_fee_pct = 0.000001,
     stamp_duty_delivery_pct = 0.00015,
     stamp_duty_intraday_pct = 0.00003,
-    gst_pct = 0.18
+    gst_pct = 0.18,
+    dp_charge_base_inr = 20.0,
+    dp_charge_small_order_inr = 3.50
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn run_chronological_trade_sim_rs<'py>(
     py: Python<'py>,
     open: &Bound<'py, PyAny>,
+    high: &Bound<'py, PyAny>,
+    low: &Bound<'py, PyAny>,
     close: &Bound<'py, PyAny>,
     volumes: &Bound<'py, PyAny>,
+    session_days: &Bound<'py, PyAny>,
     is_squareoff: &Bound<'py, PyAny>,
     actions: &Bound<'py, PyAny>,
     signal_sl: &Bound<'py, PyAny>,
@@ -603,10 +612,15 @@ pub fn run_chronological_trade_sim_rs<'py>(
     stamp_duty_delivery_pct: f64,
     stamp_duty_intraday_pct: f64,
     gst_pct: f64,
+    dp_charge_base_inr: f64,
+    dp_charge_small_order_inr: f64,
 ) -> PyResult<Bound<'py, PyDict>> {
     let open = extract_f64_vec(py, open)?;
+    let high = extract_f64_vec(py, high)?;
+    let low = extract_f64_vec(py, low)?;
     let close = extract_f64_vec(py, close)?;
     let volumes = extract_i64_vec(py, volumes)?;
+    let session_days = extract_i64_vec(py, session_days)?;
     let is_squareoff = extract_bool_vec(py, is_squareoff)?;
     let actions = extract_i8_vec(py, actions)?;
     let signal_sl = extract_f64_vec(py, signal_sl)?;
@@ -614,7 +628,10 @@ pub fn run_chronological_trade_sim_rs<'py>(
 
     let n = close.len();
     if open.len() != n
+        || high.len() != n
+        || low.len() != n
         || volumes.len() != n
+        || session_days.len() != n
         || is_squareoff.len() != n
         || actions.len() != n
         || signal_sl.len() != n
@@ -638,11 +655,15 @@ pub fn run_chronological_trade_sim_rs<'py>(
         stamp_duty_delivery_pct,
         stamp_duty_intraday_pct,
         gst_pct,
+        dp_charge_base_inr,
+        dp_charge_small_order_inr,
     };
 
     let sim_res = py.allow_threads(|| {
         let mut cash = initial_capital;
         let mut peak_eq = initial_capital;
+        let mut daily_starting_equity = initial_capital;
+        let mut curr_session_day: i64 = -1;
         let mut daily_realized_pnl = 0.0f64;
         let mut pos_qty: i64 = 0; // positive = long, negative = short
         let mut pos_entry_price = 0.0f64;
@@ -650,12 +671,15 @@ pub fn run_chronological_trade_sim_rs<'py>(
         let mut pos_sl = 0.0f64;
         let mut pos_tgt = 0.0f64;
         let mut partial_fills_capped = 0i64;
+        let mut daily_loss_blocks = 0i64;
+        let mut drawdown_blocks = 0i64;
 
         let bm_idx = min_lookback.saturating_sub(1).min(n.saturating_sub(1));
         let bm_base = close[bm_idx];
 
         let mut equity_curve = Vec::with_capacity(n - min_lookback + 1);
         let mut benchmark_curve = Vec::with_capacity(n - min_lookback + 1);
+        let mut bar_exposures = Vec::with_capacity(n - min_lookback);
         equity_curve.push(initial_capital);
         benchmark_curve.push(initial_capital);
 
@@ -684,6 +708,7 @@ pub fn run_chronological_trade_sim_rs<'py>(
                     sell_value: rc.sell_value,
                     turnover: rc.turnover,
                     brokerage: rc.brokerage,
+                    dp_charges: rc.dp_charges,
                     stt: rc.stt,
                     exchange_charges: rc.exchange_charges,
                     sebi_charges: rc.sebi_charges,
@@ -711,6 +736,7 @@ pub fn run_chronological_trade_sim_rs<'py>(
                     sell_value: rc.sell_value,
                     turnover: rc.turnover,
                     brokerage: round_dp(rc.brokerage * cost_multiplier, 2),
+                    dp_charges: round_dp(rc.dp_charges * cost_multiplier, 2),
                     stt: rc.stt,
                     exchange_charges: rc.exchange_charges,
                     sebi_charges: rc.sebi_charges,
@@ -730,14 +756,26 @@ pub fn run_chronological_trade_sim_rs<'py>(
             }
         };
 
-        let risk_ok = |total_eq: f64, peak: f64, daily_pnl: f64, sl: f64, entry_p: f64, qty: i64, bv: i64| -> bool {
+        let check_risk = |total_eq: f64,
+                          peak: f64,
+                          daily_start_eq: f64,
+                          daily_pnl: f64,
+                          sl: f64,
+                          entry_p: f64,
+                          qty: i64,
+                          bv: i64,
+                          dl_blocks: &mut i64,
+                          dd_blocks: &mut i64|
+         -> bool {
             if total_eq <= 0.0 || sl <= 0.0 || entry_p <= 0.0 || qty <= 0 {
                 return false;
             }
-            if (daily_pnl / initial_capital) <= -max_daily_loss_pct {
+            if daily_start_eq > 0.0 && daily_pnl < 0.0 && (daily_pnl.abs() / daily_start_eq) >= max_daily_loss_pct {
+                *dl_blocks += 1;
                 return false;
             }
             if peak > 0.0 && ((peak - total_eq) / peak) >= max_drawdown_pct {
+                *dd_blocks += 1;
                 return false;
             }
             if (entry_p - sl).abs() < tick_size {
@@ -750,6 +788,14 @@ pub fn run_chronological_trade_sim_rs<'py>(
         };
 
         for i in min_lookback..n {
+            if curr_session_day == -1 {
+                curr_session_day = session_days[i];
+            } else if session_days[i] != curr_session_day {
+                curr_session_day = session_days[i];
+                daily_realized_pnl = 0.0;
+                daily_starting_equity = round_dp(portfolio_val(cash, pos_qty, pos_curr_price), 2);
+            }
+
             let fill_open = if open[i].is_finite() && open[i] > 0.0 {
                 open[i]
             } else {
@@ -781,7 +827,20 @@ pub fn run_chronological_trade_sim_rs<'py>(
                         partial_fills_capped += 1;
                     }
                 }
-                if qty > 0 && risk_ok(total_eq, peak_eq, daily_realized_pnl, pend_sl, fill_open, qty, volumes[i]) {
+                if qty > 0
+                    && check_risk(
+                        total_eq,
+                        peak_eq,
+                        daily_starting_equity,
+                        daily_realized_pnl,
+                        pend_sl,
+                        fill_open,
+                        qty,
+                        volumes[i],
+                        &mut daily_loss_blocks,
+                        &mut drawdown_blocks,
+                    )
+                {
                     let is_buy = pend_action > 0;
                     let fill_p = if is_buy {
                         round_dp(fill_open * (1.0 + slippage_pct), 2)
@@ -819,69 +878,74 @@ pub fn run_chronological_trade_sim_rs<'py>(
                 pend_action = 0;
             }
 
-            // 2. Exit management at curr_bar.close
+            // 2. Exit management (conservative gap-aware intrabar SL before Target & EOD; trailing at close)
             if pos_qty != 0 {
                 let curr_p = close[i];
+                let eff_high = if high[i].is_finite() && high[i] > 0.0 { high[i] } else { curr_p };
+                let eff_low = if low[i].is_finite() && low[i] > 0.0 { low[i] } else { curr_p };
                 pos_curr_price = curr_p;
                 let is_long = pos_qty > 0;
                 let qty_abs = pos_qty.abs();
-                let rc_eval = compute_roundtrip_costs(
-                    qty_abs,
-                    pos_entry_price,
-                    curr_p,
-                    !is_long,
-                    is_mis,
-                    &rates,
-                );
-                let net_pnl_est = rc_eval.net_pnl;
-                let tot_ch_est = rc_eval.total_charges;
-                let be_pts = rc_eval.breakeven_points_per_share;
 
-                let mut should_exit = false;
-                if is_squareoff[i] && is_mis {
-                    should_exit = true;
-                } else if is_long && pos_sl > 0.0 && curr_p <= pos_sl {
-                    should_exit = true;
-                } else if !is_long && pos_sl > 0.0 && curr_p >= pos_sl {
-                    should_exit = true;
-                } else {
-                    let tgt_hit = (is_long && pos_tgt > 0.0 && curr_p >= pos_tgt)
-                        || (!is_long && pos_tgt > 0.0 && curr_p <= pos_tgt);
-                    if tgt_hit && net_pnl_est >= min_net_profit_buffer_inr {
-                        should_exit = true;
-                    } else if !tgt_hit {
-                        let initial_risk = if pos_sl > 0.0 {
-                            (pos_entry_price - pos_sl).abs()
+                let mut exit_trigger_price: Option<f64> = None;
+
+                // Priority 1: Hard Stop-Loss (gap open vs intrabar extreme vs close)
+                if is_long && pos_sl > 0.0 {
+                    if fill_open <= pos_sl {
+                        exit_trigger_price = Some(fill_open);
+                    } else if eff_low <= pos_sl || curr_p <= pos_sl {
+                        exit_trigger_price = Some(pos_sl);
+                    }
+                } else if !is_long && pos_sl > 0.0 {
+                    if fill_open >= pos_sl {
+                        exit_trigger_price = Some(fill_open);
+                    } else if eff_high >= pos_sl || curr_p >= pos_sl {
+                        exit_trigger_price = Some(pos_sl);
+                    }
+                }
+
+                // Priority 2: Target Hit (only if SL did not fire; fee-aware net profit gate)
+                if exit_trigger_price.is_none() && pos_tgt > 0.0 {
+                    let tgt_cand = if is_long {
+                        if fill_open >= pos_tgt {
+                            Some(fill_open)
+                        } else if eff_high >= pos_tgt || curr_p >= pos_tgt {
+                            Some(pos_tgt)
                         } else {
-                            0.0
-                        };
-                        if is_long && initial_risk > 0.0 {
-                            let gain = curr_p - pos_entry_price;
-                            if gain >= breakeven_trigger_r * initial_risk {
-                                let buf = be_pts + (0.05f64).max(0.05 * initial_risk);
-                                let fee_safe_sl = round_dp(pos_entry_price + buf.max(gain * 0.60), 2);
-                                if fee_safe_sl > pos_sl {
-                                    pos_sl = fee_safe_sl;
-                                }
-                            }
-                        } else if !is_long && initial_risk > 0.0 {
-                            let gain = pos_entry_price - curr_p;
-                            if gain >= breakeven_trigger_r * initial_risk {
-                                let buf = be_pts + (0.05f64).max(0.05 * initial_risk);
-                                let fee_safe_sl = round_dp(pos_entry_price - buf.max(gain * 0.60), 2);
-                                if pos_sl == 0.0 || fee_safe_sl < pos_sl {
-                                    pos_sl = fee_safe_sl;
-                                }
-                            }
+                            None
+                        }
+                    } else if fill_open <= pos_tgt {
+                        Some(fill_open)
+                    } else if eff_low <= pos_tgt || curr_p <= pos_tgt {
+                        Some(pos_tgt)
+                    } else {
+                        None
+                    };
+                    if let Some(cand_px) = tgt_cand {
+                        let rc_tgt = compute_roundtrip_costs(
+                            qty_abs,
+                            pos_entry_price,
+                            cand_px,
+                            !is_long,
+                            is_mis,
+                            &rates,
+                        );
+                        if rc_tgt.net_pnl >= min_net_profit_buffer_inr {
+                            exit_trigger_price = Some(cand_px);
                         }
                     }
                 }
 
-                if should_exit {
+                // Priority 3: Mandatory EOD square-off
+                if exit_trigger_price.is_none() && is_squareoff[i] && is_mis {
+                    exit_trigger_price = Some(curr_p);
+                }
+
+                if let Some(trig_px) = exit_trigger_price {
                     let exit_fill = if is_long {
-                        round_dp(curr_p * (1.0 - slippage_pct), 2)
+                        round_dp(trig_px * (1.0 - slippage_pct), 2)
                     } else {
-                        round_dp(curr_p * (1.0 + slippage_pct), 2)
+                        round_dp(trig_px * (1.0 + slippage_pct), 2)
                     };
                     let rc_fill = compute_roundtrip_costs(
                         qty_abs,
@@ -891,7 +955,6 @@ pub fn run_chronological_trade_sim_rs<'py>(
                         is_mis,
                         &rates,
                     );
-                    daily_realized_pnl += rc_fill.gross_pnl;
                     if is_long {
                         cash += ((qty_abs as f64) * exit_fill) - rc_fill.total_charges;
                     } else {
@@ -901,16 +964,51 @@ pub fn run_chronological_trade_sim_rs<'py>(
                     if (cost_multiplier - 1.0).abs() >= 1e-12 {
                         cash -= round_dp(tc.total_charges - tc.raw_total_charges, 2);
                     }
+                    daily_realized_pnl += tc.net_pnl;
                     trade_net_pnls.push(tc.net_pnl);
                     trade_charges.push(tc.total_charges);
                     trade_turnovers.push(tc.turnover);
                     trade_logs.push(tc);
-                    let _ = tot_ch_est;
                     pos_qty = 0;
                     pos_entry_price = 0.0;
                     pos_curr_price = 0.0;
                     pos_sl = 0.0;
                     pos_tgt = 0.0;
+                } else {
+                    // Priority 4: Causal trailing SL ratchet evaluated strictly at bar close
+                    let rc_eval = compute_roundtrip_costs(
+                        qty_abs,
+                        pos_entry_price,
+                        curr_p,
+                        !is_long,
+                        is_mis,
+                        &rates,
+                    );
+                    let be_pts = rc_eval.breakeven_points_per_share;
+                    let initial_risk = if pos_sl > 0.0 {
+                        (pos_entry_price - pos_sl).abs()
+                    } else {
+                        0.0
+                    };
+                    if is_long && initial_risk > 0.0 {
+                        let gain = curr_p - pos_entry_price;
+                        if gain >= breakeven_trigger_r * initial_risk {
+                            let buf = be_pts + (0.05f64).max(0.05 * initial_risk);
+                            let fee_safe_sl = round_dp(pos_entry_price + buf.max(gain * 0.60), 2);
+                            if fee_safe_sl > pos_sl {
+                                pos_sl = fee_safe_sl;
+                            }
+                        }
+                    } else if !is_long && initial_risk > 0.0 {
+                        let gain = pos_entry_price - curr_p;
+                        if gain >= breakeven_trigger_r * initial_risk {
+                            let buf = be_pts + (0.05f64).max(0.05 * initial_risk);
+                            let fee_safe_sl = round_dp(pos_entry_price - buf.max(gain * 0.60), 2);
+                            if pos_sl == 0.0 || fee_safe_sl < pos_sl {
+                                pos_sl = fee_safe_sl;
+                            }
+                        }
+                    }
                 }
             }
 
@@ -937,7 +1035,20 @@ pub fn run_chronological_trade_sim_rs<'py>(
                         max_volume_pct,
                         max_portfolio_exposure_pct,
                     );
-                    if qty > 0 && risk_ok(total_eq, peak_eq, daily_realized_pnl, signal_sl[i], close[i], qty, volumes[i]) {
+                    if qty > 0
+                        && check_risk(
+                            total_eq,
+                            peak_eq,
+                            daily_starting_equity,
+                            daily_realized_pnl,
+                            signal_sl[i],
+                            close[i],
+                            qty,
+                            volumes[i],
+                            &mut daily_loss_blocks,
+                            &mut drawdown_blocks,
+                        )
+                    {
                         let is_buy = actions[i] > 0;
                         let fill_p = if is_buy {
                             round_dp(close[i] * (1.0 + slippage_pct), 2)
@@ -978,6 +1089,12 @@ pub fn run_chronological_trade_sim_rs<'py>(
             if cur_tot > peak_eq {
                 peak_eq = cur_tot;
             }
+            let bar_exp = if cur_tot > 0.0 && pos_qty != 0 {
+                ((pos_qty.abs() as f64) * pos_curr_price) / cur_tot
+            } else {
+                0.0
+            };
+            bar_exposures.push(bar_exp);
             equity_curve.push(cur_tot);
             let bm_val = if bm_base > 0.0 {
                 round_dp(initial_capital * (close[i] / bm_base), 2)
@@ -1014,10 +1131,12 @@ pub fn run_chronological_trade_sim_rs<'py>(
             if (cost_multiplier - 1.0).abs() >= 1e-12 {
                 cash -= round_dp(tc.total_charges - tc.raw_total_charges, 2);
             }
+            daily_realized_pnl += tc.net_pnl;
             trade_net_pnls.push(tc.net_pnl);
             trade_charges.push(tc.total_charges);
             trade_turnovers.push(tc.turnover);
             trade_logs.push(tc);
+            let _ = daily_realized_pnl;
             let final_val = round_dp(cash, 2);
             if let Some(last) = equity_curve.last_mut() {
                 *last = final_val;
@@ -1032,6 +1151,7 @@ pub fn run_chronological_trade_sim_rs<'py>(
             risk_free_rate_annual,
             periods_per_year,
             Some(&benchmark_curve),
+            Some(&bar_exposures),
         );
 
         let eq_rounded: Vec<f64> = equity_curve.iter().map(|&v| round_dp(v, 2)).collect();
@@ -1041,10 +1161,12 @@ pub fn run_chronological_trade_sim_rs<'py>(
             benchmark_curve,
             trade_logs,
             partial_fills_capped,
+            daily_loss_blocks,
+            drawdown_blocks,
         )
     });
 
-    let (metrics_opt, eq_rounded, bm_curve, trade_logs, partial_fills_capped) = sim_res;
+    let (metrics_opt, eq_rounded, bm_curve, trade_logs, partial_fills_capped, daily_loss_blocks, drawdown_blocks) = sim_res;
     let out_dict = match metrics_opt {
         Some(ref m) => perf_out_to_pydict(py, m)?,
         None => {
@@ -1064,6 +1186,8 @@ pub fn run_chronological_trade_sim_rs<'py>(
         },
     )?;
     out_dict.set_item("partial_fills_capped", partial_fills_capped)?;
+    out_dict.set_item("daily_loss_blocks", daily_loss_blocks)?;
+    out_dict.set_item("drawdown_blocks", drawdown_blocks)?;
     out_dict.set_item("equity_curve", eq_rounded)?;
     out_dict.set_item("benchmark_curve", bm_curve)?;
 
@@ -1074,6 +1198,7 @@ pub fn run_chronological_trade_sim_rs<'py>(
         td.set_item("sell_value", t.sell_value)?;
         td.set_item("turnover", t.turnover)?;
         td.set_item("brokerage", t.brokerage)?;
+        td.set_item("dp_charges", t.dp_charges)?;
         td.set_item("stt", t.stt)?;
         td.set_item("exchange_charges", t.exchange_charges)?;
         td.set_item("sebi_charges", t.sebi_charges)?;

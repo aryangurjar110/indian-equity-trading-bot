@@ -37,6 +37,8 @@ class IndianCostCalculator:
             "stamp_duty_delivery_pct": float(self.cfg.stamp_duty_delivery_pct),
             "stamp_duty_intraday_pct": float(self.cfg.stamp_duty_intraday_pct),
             "gst_pct": float(self.cfg.gst_pct),
+            "dp_charge_base_inr": float(getattr(self.cfg, "dp_charge_base_inr", 20.0)),
+            "dp_charge_small_order_inr": float(getattr(self.cfg, "dp_charge_small_order_inr", 3.50)),
         }
 
     def calculate_turnover(self, buy_qty: int, buy_price: float, sell_qty: int, sell_price: float) -> float:
@@ -106,12 +108,23 @@ class IndianCostCalculator:
         else:
             stamp_duty = 0.0
 
-        # 7. GST: 18% on (Brokerage + Exchange Charges + SEBI Charges + IPFT)
-        taxable_services = brokerage + exchange_charges + sebi_charges + ipft_charges
+        # 7. Depository Participant (DP) charge on CNC Delivery SELL only (CDSL + Broker DP debit)
+        if not is_mis and not is_buy and turnover > 0.0:
+            dp_base = (
+                float(getattr(self.cfg, "dp_charge_small_order_inr", 3.50))
+                if turnover < 100.0
+                else float(getattr(self.cfg, "dp_charge_base_inr", 20.0))
+            )
+            dp_charges = round(dp_base, 2)
+        else:
+            dp_charges = 0.0
+
+        # 8. GST: 18% on (Brokerage + Exchange Charges + SEBI Charges + IPFT + DP Charges)
+        taxable_services = brokerage + exchange_charges + sebi_charges + ipft_charges + dp_charges
         gst = round(taxable_services * self.cfg.gst_pct, 2)
 
         total_taxes = round(stt + exchange_charges + sebi_charges + ipft_charges + stamp_duty + gst, 2)
-        total_charges = round(brokerage + total_taxes, 2)
+        total_charges = round(brokerage + dp_charges + total_taxes, 2)
 
         return {
             "side": side_str,
@@ -119,6 +132,7 @@ class IndianCostCalculator:
             "price": price,
             "turnover": turnover,
             "brokerage": brokerage,
+            "dp_charges": dp_charges,
             "stt": stt,
             "exchange_charges": exchange_charges,
             "sebi_charges": sebi_charges,
@@ -201,6 +215,7 @@ class IndianCostCalculator:
 
         total_turnover = round(b_val + s_val, 2)
         total_brokerage = round(entry_leg["brokerage"] + exit_leg["brokerage"], 2)
+        dp_charges = round(entry_leg.get("dp_charges", 0.0) + exit_leg.get("dp_charges", 0.0), 2)
         stt = round(entry_leg["stt"] + exit_leg["stt"], 2)
         exchange_charges = round(entry_leg["exchange_charges"] + exit_leg["exchange_charges"], 2)
         sebi_charges = round(entry_leg["sebi_charges"] + exit_leg["sebi_charges"], 4)
@@ -209,7 +224,7 @@ class IndianCostCalculator:
         gst = round(entry_leg["gst"] + exit_leg["gst"], 2)
 
         total_taxes = round(stt + exchange_charges + sebi_charges + ipft_charges + stamp_duty + gst, 2)
-        total_charges = round(total_brokerage + total_taxes, 2)
+        total_charges = round(total_brokerage + dp_charges + total_taxes, 2)
         net_pnl = round(gross_pnl - total_charges, 2)
         breakeven_pts = round(total_charges / qty, 2) if qty > 0 else 0.0
 
@@ -218,6 +233,7 @@ class IndianCostCalculator:
             "sell_value": s_val,
             "turnover": total_turnover,
             "brokerage": total_brokerage,
+            "dp_charges": dp_charges,
             "stt": stt,
             "exchange_charges": exchange_charges,
             "sebi_charges": sebi_charges,

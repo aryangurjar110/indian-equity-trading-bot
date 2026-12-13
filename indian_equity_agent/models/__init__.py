@@ -364,8 +364,9 @@ class QuantModelRegistry:
         training_period: str,
         validation_period: str,
         calibrate_probs: bool = True,
+        purge_gap: int = 5,
     ) -> Tuple[ModelArtifactMetadata, Optional[PlattProbabilityCalibrator]]:
-        """Chronological train/validation pipeline ensuring calibration is never fit on train split."""
+        """Chronological train/validation pipeline ensuring calibration is never fit on train split or contiguous horizon labels."""
         baseline_model.fit(X_train, y_train)
         model.fit(X_train, y_train)
 
@@ -377,14 +378,19 @@ class QuantModelRegistry:
         base_eval_pred = base_val_pred
         X_eval = X_val
         y_eval = y_val
-        if model.task_type == "classification" and calibrate_probs and len(X_val) >= 20:
-            # Fit Platt scaling on first half of validation fold, evaluate strictly out-of-sample on second half
-            half = len(X_val) // 2
-            calibrator = PlattProbabilityCalibrator().fit(raw_val_pred[:half], np.asarray(y_val)[:half])
-            X_eval = X_val.iloc[half:] if hasattr(X_val, "iloc") else X_val[half:]
-            y_eval = y_val.iloc[half:] if hasattr(y_val, "iloc") else y_val[half:]
-            eval_pred = calibrator.transform(raw_val_pred[half:])
-            base_eval_pred = base_val_pred[half:]
+        eff_purge = max(0, int(purge_gap))
+        if model.task_type == "classification" and calibrate_probs and len(X_val) >= 20 + eff_purge:
+            # Fit Platt scaling on first validation slice, purge `eff_purge` bars to prevent overlapping-label leakage,
+            # and score strictly post-purge tail validation slice.
+            usable = len(X_val) - eff_purge
+            cal_end = usable // 2
+            eval_start = cal_end + eff_purge
+            if cal_end >= 10 and (len(X_val) - eval_start) >= 10:
+                calibrator = PlattProbabilityCalibrator().fit(raw_val_pred[:cal_end], np.asarray(y_val)[:cal_end])
+                X_eval = X_val.iloc[eval_start:] if hasattr(X_val, "iloc") else X_val[eval_start:]
+                y_eval = y_val.iloc[eval_start:] if hasattr(y_val, "iloc") else y_val[eval_start:]
+                eval_pred = calibrator.transform(raw_val_pred[eval_start:])
+                base_eval_pred = base_val_pred[eval_start:]
 
         if model.task_type == "classification":
             metrics = ModelEvaluator.classification_metrics(y_eval, eval_pred)

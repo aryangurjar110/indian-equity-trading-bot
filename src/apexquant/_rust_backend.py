@@ -178,6 +178,7 @@ def calculate_performance_metrics_rust(
     risk_free_rate_annual: float,
     periods_per_year: int,
     benchmark_curve: Optional[List[float]],
+    bar_exposures: Optional[List[float]] = None,
 ) -> Dict[str, Any]:
     """Computes backtest equity/risk metrics and benchmark stats in Rust."""
     if _rs is None:
@@ -191,6 +192,11 @@ def calculate_performance_metrics_rust(
         if benchmark_curve is not None and len(benchmark_curve) == len(equity_curve) and len(benchmark_curve) > 0 and benchmark_curve[0] > 0
         else None
     )
+    exp_arg = (
+        np.asarray(bar_exposures, dtype=np.float64)
+        if bar_exposures is not None and len(bar_exposures) == max(0, len(equity_curve) - 1) and len(bar_exposures) > 0
+        else None
+    )
     return dict(
         _rs.calculate_performance_metrics_rs(
             eq_arr,
@@ -200,6 +206,7 @@ def calculate_performance_metrics_rust(
             float(risk_free_rate_annual),
             int(periods_per_year),
             bm_arg,
+            exp_arg,
         )
     )
 
@@ -356,8 +363,11 @@ def extract_builtin_strategy_signals(
 def run_chronological_trade_sim_rust(
     *,
     open_arr: np.ndarray,
+    high_arr: np.ndarray,
+    low_arr: np.ndarray,
     close_arr: np.ndarray,
     volumes_arr: np.ndarray,
+    session_days_arr: np.ndarray,
     is_squareoff: List[bool],
     actions: np.ndarray,
     signal_sl: np.ndarray,
@@ -388,8 +398,11 @@ def run_chronological_trade_sim_rust(
     return dict(
         _rs.run_chronological_trade_sim_rs(
             np.ascontiguousarray(open_arr, dtype=np.float64),
+            np.ascontiguousarray(high_arr, dtype=np.float64),
+            np.ascontiguousarray(low_arr, dtype=np.float64),
             np.ascontiguousarray(close_arr, dtype=np.float64),
             np.ascontiguousarray(volumes_arr, dtype=np.int64),
+            np.ascontiguousarray(session_days_arr, dtype=np.int64),
             is_squareoff,
             np.ascontiguousarray(actions, dtype=np.int8),
             np.ascontiguousarray(signal_sl, dtype=np.float64),

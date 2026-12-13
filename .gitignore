@@ -16,6 +16,8 @@ data/models/
 data/.vault.key
 data/.groww_credentials.enc
 data/trader_state.json
+data/strategy_evolution.json
+data/trade_journal.json
 data/execution_orders.json
 data/groww_portfolio_cache.json
 data/balance_history.json

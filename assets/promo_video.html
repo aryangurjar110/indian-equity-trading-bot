@@ -37,7 +37,7 @@
               30s Promo Ad
             </span>
           </div>
-          <p class="text-xs text-[var(--muted-foreground)]">Autonomous AI & Fee-Guaranteed Algorithmic Trading for Indian Equities</p>
+          <p class="text-xs text-[var(--muted-foreground)]">Chronological Quantitative Research &amp; Cost-Aware Execution Simulation for Indian Equities</p>
         </div>
       </div>
 
@@ -133,14 +133,14 @@
       
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div class="p-3 rounded-xl border border-red-500/30 bg-red-500/5">
-          <div class="font-bold text-red-400 mb-1">00:00 - 00:07 | Scene 1: The Phantom Profit Trap</div>
-          <p class="text-[var(--muted-foreground)] mb-2 italic">"Did your Groww bot make +₹500 gross today, but your ledger shows -₹120 after brokerage, STT, and GST? 99% of Indian trading bots bleed money to transaction friction."</p>
+          <div class="font-bold text-red-400 mb-1">00:00 - 00:07 | Scene 1: The Gross-Return Illusion</div>
+          <p class="text-[var(--muted-foreground)] mb-2 italic">"Backtests showing +₹500 gross P&amp;L can turn negative after STT, stamp duty, GST, and DP debit. Gross strategy evaluation omits Indian statutory friction."</p>
           <div class="text-[var(--foreground)] text-[11px] font-mono bg-black/30 p-2 rounded">Visual: Flashing red contract note breakdown showing roundtrip taxes turning gross wins into net losses.</div>
         </div>
 
         <div class="p-3 rounded-xl border border-teal-500/30 bg-teal-500/5">
-          <div class="font-bold text-teal-400 mb-1">00:07 - 00:15 | Scene 2: Fee-Guaranteed Targets</div>
-          <p class="text-[var(--muted-foreground)] mb-2 italic">"Meet ApexQuant NSE. The first engine that models all 7 Indian regulatory charges before placing an order. Every profit target strictly guarantees real money in your bank."</p>
+          <div class="font-bold text-teal-400 mb-1">00:07 - 00:15 | Scene 2: Cost-Aware Simulation Targets</div>
+          <p class="text-[var(--muted-foreground)] mb-2 italic">"ApexQuant NSE explicitly models Indian brokerage, STT, exchange fees, stamp duty, GST, and CNC DP charges before evaluating simulated target exits."</p>
           <div class="text-[var(--foreground)] text-[11px] font-mono bg-black/30 p-2 rounded">Visual: Neon cybernetic formula calculating exact brokerage + STT + GST buffer into dynamic target.</div>
         </div>
 
@@ -223,8 +223,8 @@
 
     // Voiceover Narration via SpeechSynthesis API
     const voiceLines = [
-      { start: 0.2, text: "Did your Groww bot make gross profits today, but your ledger shows a net loss after brokerage, STT, and GST? 99% of Indian trading bots bleed money to hidden statutory friction." },
-      { start: 7.2, text: "Meet ApexQuant NSE. The first engine that models all seven Indian regulatory charges before placing an order. Every profit target strictly guarantees positive net cash in your bank." },
+      { start: 0.2, text: "Naive gross backtests often ignore Indian statutory friction: brokerage, STT, stamp duty, GST, and depository charges." },
+      { start: 7.2, text: "ApexQuant NSE models Indian statutory transaction charges directly inside historical simulation and target-exit gating." },
       { start: 15.2, text: "No sixty-second lag. Active positions are monitored every 1.5 seconds. Powered by Gemini 2.5 AI consensus, automatic 15:15 IST square-off, and deterministic risk veto." },
       { start: 23.2, text: "Stop trading with emotional lag. Deploy ApexQuant on your Groww account in 60 seconds. Star the repository on GitHub today!" }
     ];
@@ -370,7 +370,7 @@
       ctx.fillText('REAL NET RESULT: -₹14.60 (NET LOSS!)', 0, 0);
       ctx.font = '14px sans-serif';
       ctx.fillStyle = '#FDA4AF';
-      ctx.fillText('99% of retail bots fail because they ignore Indian regulatory friction.', 0, 26);
+      ctx.fillText('Unmodeled STT, Stamp Duty, GST & DP charges erode naive gross edges.', 0, 26);
       ctx.restore();
 
       ctx.restore();
@@ -390,8 +390,8 @@
 
       // Logo Pill
       ctx.fillStyle = '#10B981';
-      ctx.font = 'bold ' + Math.round(w * 0.025) + 'px sans-serif';
-      ctx.fillText('THE REVOLUTION IN INDIAN QUANT TRADING', w/2, h * 0.16);
+      ctx.font = 'bold ' + Math.round(w * 0.022) + 'px sans-serif';
+      ctx.fillText('OPEN-SOURCE INDIAN QUANT RESEARCH PLATFORM', w/2, h * 0.16);
 
       // Big Title
       ctx.fillStyle = '#FFFFFF';
@@ -399,8 +399,8 @@
       ctx.fillText('APEXQUANT NSE', w/2, h * 0.26);
 
       ctx.fillStyle = '#34D399';
-      ctx.font = 'bold ' + Math.round(w * 0.032) + 'px sans-serif';
-      ctx.fillText('Fee-Guaranteed Profit Booking 💰', w/2, h * 0.35);
+      ctx.font = 'bold ' + Math.round(w * 0.030) + 'px sans-serif';
+      ctx.fillText('Cost-Aware Simulation & Falsification Engine', w/2, h * 0.35);
 
       // Formula Card
       const cardW = Math.min(w * 0.88, 620);

@@ -39,13 +39,19 @@ def test_cost_calculator_financial_invariants():
         assert res["stt"] >= 0.0
         assert res["gst"] >= 0.0
         assert res["net_pnl"] == pytest.approx(round(res["gross_pnl"] - res["total_charges"], 2), abs=0.02)
-        assert res["total_charges"] == pytest.approx(round(res["brokerage"] + res["total_taxes"], 2), abs=0.02)
+        assert res["total_charges"] == pytest.approx(
+            round(res["brokerage"] + res.get("dp_charges", 0.0) + res["total_taxes"], 2), abs=0.02
+        )
 
-    # Single-leg invariants: MIS Buy has zero STT; MIS Sell has zero Stamp Duty
+    # Single-leg invariants: MIS Buy has zero STT; MIS Sell has zero Stamp Duty; CNC Sell includes DP charges
     buy_leg = calc.calculate_single_leg_costs(OrderSide.BUY, 25, 1000.0, ProductType.MIS)
     sell_leg = calc.calculate_single_leg_costs(OrderSide.SELL, 25, 1000.0, ProductType.MIS)
-    assert buy_leg["stt"] == 0.0 and buy_leg["stamp_duty"] > 0.0
-    assert sell_leg["stamp_duty"] == 0.0 and sell_leg["stt"] > 0.0
+    assert buy_leg["stt"] == 0.0 and buy_leg["stamp_duty"] > 0.0 and buy_leg["dp_charges"] == 0.0
+    assert sell_leg["stamp_duty"] == 0.0 and sell_leg["stt"] > 0.0 and sell_leg["dp_charges"] == 0.0
+    cnc_sell = calc.calculate_single_leg_costs(OrderSide.SELL, 2, 150.0, ProductType.CNC)
+    assert cnc_sell["dp_charges"] == pytest.approx(20.0, abs=1e-6)
+    cnc_micro_sell = calc.calculate_single_leg_costs(OrderSide.SELL, 1, 50.0, ProductType.CNC)
+    assert cnc_micro_sell["dp_charges"] == pytest.approx(3.50, abs=1e-6)
 
 
 def test_statistical_properties_and_fault_injection(tmp_path):

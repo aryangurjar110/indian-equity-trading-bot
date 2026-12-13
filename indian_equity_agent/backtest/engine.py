@@ -60,6 +60,12 @@ class BacktestEngine:
         self.cost_calculator = IndianCostCalculator(use_rust=self.use_rust)
 
     @staticmethod
+    def _round_to_tick(price: float, tick_size: float) -> float:
+        if not price or price <= 0 or tick_size <= 0:
+            return 0.0
+        return round(round(price / tick_size) * tick_size, 2)
+
+    @staticmethod
     def _infer_periods_per_year(bars: List[Bar]) -> int:
         if len(bars) < 2:
             return 252
@@ -122,6 +128,7 @@ class BacktestEngine:
         from apexquant._rust_backend import (
             HAS_RUST_BACKEND,
             extract_builtin_strategy_signals,
+            extract_session_day_ids,
             run_chronological_trade_sim_rust,
         )
 
@@ -137,10 +144,14 @@ class BacktestEngine:
                     if product_type == ProductType.MIS
                     else [False] * len(bars)
                 )
+                session_days = extract_session_day_ids(raw_df.index)
                 rs_res = run_chronological_trade_sim_rust(
                     open_arr=raw_df["open"].to_numpy(dtype=float),
+                    high_arr=raw_df["high"].to_numpy(dtype=float),
+                    low_arr=raw_df["low"].to_numpy(dtype=float),
                     close_arr=raw_df["close"].to_numpy(dtype=float),
                     volumes_arr=raw_df["volume"].to_numpy(dtype=int),
+                    session_days_arr=session_days,
                     is_squareoff=is_sq,
                     actions=actions,
                     signal_sl=sl_arr,
@@ -172,13 +183,18 @@ class BacktestEngine:
         equity_curve: List[float] = [self.initial_capital]
         bm_base_price = float(bars[self.min_lookback - 1].close)
         benchmark_curve: List[float] = [self.initial_capital]
+        bar_exposures: List[float] = []
         trade_logs: List[Dict[str, Any]] = []
 
         pending_signal: Optional[StrategySignal] = None
         partial_fills_count = 0
+        daily_loss_blocks = 0
+        drawdown_blocks = 0
+        tick_size = float(risk_engine.position_sizer.tick_size or 0.05)
 
         for i in range(self.min_lookback, len(bars)):
             curr_bar = bars[i]
+            broker.sync_session(curr_bar.timestamp)
 
             if pending_signal is not None and self.execution_timing == "next_open":
                 fill_ref = curr_bar.open
@@ -206,12 +222,22 @@ class BacktestEngine:
                             product=product_type,
                             quantity=qty,
                             price=fill_ref,
-                            stop_loss=pending_signal.suggested_stop_loss,
-                            target_price=pending_signal.suggested_target,
+                            stop_loss=self._round_to_tick(pending_signal.suggested_stop_loss, tick_size),
+                            target_price=self._round_to_tick(pending_signal.suggested_target, tick_size),
                         )
-                        rd = risk_engine.evaluate_order(order, portfolio_state, instrument=instrument, skip_market_hours=True)
+                        rd = risk_engine.evaluate_order(
+                            order,
+                            portfolio_state,
+                            instrument=instrument,
+                            skip_market_hours=True,
+                            trigger_kill_switch_on_breach=False,
+                        )
                         if rd.approved:
                             broker.place_order(order)
+                        elif "MaxDailyLossRule" in rd.reason:
+                            daily_loss_blocks += 1
+                        elif "MaxDrawdownRule" in rd.reason:
+                            drawdown_blocks += 1
                 pending_signal = None
 
             portfolio_state = broker.get_portfolio_state()
@@ -223,6 +249,9 @@ class BacktestEngine:
                     position=active_pos,
                     current_price=curr_bar.close,
                     current_time=curr_bar.timestamp,
+                    bar_open=curr_bar.open,
+                    bar_high=curr_bar.high,
+                    bar_low=curr_bar.low,
                 )
                 if exit_order:
                     pos_qty = abs(active_pos.quantity)
@@ -238,7 +267,9 @@ class BacktestEngine:
                         product=prod,
                     )
                     if self.cost_multiplier != 1.0 and "raw_total_charges" in t_costs:
-                        broker.cash -= round(t_costs["total_charges"] - t_costs["raw_total_charges"], 2)
+                        extra_c = round(t_costs["total_charges"] - t_costs["raw_total_charges"], 2)
+                        broker.cash -= extra_c
+                        broker.daily_realized_pnl -= extra_c
                     trade_logs.append(t_costs)
 
             # Slice strictly observed prefix [: i + 1]
@@ -268,15 +299,31 @@ class BacktestEngine:
                                 product=product_type,
                                 quantity=qty,
                                 price=curr_bar.close,
-                                stop_loss=signal.suggested_stop_loss,
-                                target_price=signal.suggested_target,
+                                stop_loss=self._round_to_tick(signal.suggested_stop_loss, tick_size),
+                                target_price=self._round_to_tick(signal.suggested_target, tick_size),
                             )
-                            rd = risk_engine.evaluate_order(order, portfolio_state, instrument=instrument, skip_market_hours=True)
+                            rd = risk_engine.evaluate_order(
+                                order,
+                                portfolio_state,
+                                instrument=instrument,
+                                skip_market_hours=True,
+                                trigger_kill_switch_on_breach=False,
+                            )
                             if rd.approved:
                                 broker.place_order(order)
+                            elif "MaxDailyLossRule" in rd.reason:
+                                daily_loss_blocks += 1
+                            elif "MaxDrawdownRule" in rd.reason:
+                                drawdown_blocks += 1
 
             current_portfolio = broker.get_portfolio_state()
-            equity_curve.append(current_portfolio.total_portfolio_value)
+            eq_val = current_portfolio.total_portfolio_value
+            end_pos = current_portfolio.positions.get(symbol)
+            if eq_val > 0 and end_pos and end_pos.quantity != 0:
+                bar_exposures.append(abs(end_pos.position_value) / eq_val)
+            else:
+                bar_exposures.append(0.0)
+            equity_curve.append(eq_val)
             benchmark_curve.append(
                 round(self.initial_capital * (float(curr_bar.close) / bm_base_price), 2)
                 if bm_base_price > 0
@@ -319,6 +366,7 @@ class BacktestEngine:
             trades=trade_logs,
             periods_per_year=periods_per_year,
             benchmark_curve=benchmark_curve,
+            bar_exposures=bar_exposures,
             use_rust=self.use_rust,
         )
         metrics["symbol"] = symbol
@@ -326,6 +374,8 @@ class BacktestEngine:
         metrics["bars_tested"] = len(bars)
         metrics["execution_timing"] = self.execution_timing
         metrics["partial_fills_capped"] = partial_fills_count
+        metrics["daily_loss_blocks"] = daily_loss_blocks
+        metrics["drawdown_blocks"] = drawdown_blocks
         metrics["equity_curve"] = [round(float(x), 2) for x in equity_curve]
         metrics["benchmark_curve"] = benchmark_curve
         metrics["trade_logs"] = trade_logs

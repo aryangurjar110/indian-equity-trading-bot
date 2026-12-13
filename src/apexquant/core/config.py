@@ -113,6 +113,14 @@ class StatutoryCostConfig(BaseModel):
     stamp_duty_delivery_pct: float = 0.00015
     stamp_duty_intraday_pct: float = 0.00003
     gst_pct: float = 0.18
+    dp_charge_base_inr: float = Field(
+        default=20.0,
+        description="CDSL (Rs 3.50) + Groww DP (Rs 16.50) base fee per CNC delivery sell scrip (order >= Rs 100).",
+    )
+    dp_charge_small_order_inr: float = Field(
+        default=3.50,
+        description="CDSL depository fee only when CNC delivery sell value is below Rs 100.",
+    )
 
 
 class ResearchConfig(BaseModel):

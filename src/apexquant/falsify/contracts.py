@@ -154,6 +154,8 @@ class FalsificationAttemptReport(BaseModel):
     date_range: str
     total_aligned_rows: int
     verdict: FalsificationVerdict
+    rule_signal_verdict: str = ""
+    ml_classifier_verdict: str = ""
     falsification_reasons: List[str] = Field(default_factory=list)
     supporting_signals: List[str] = Field(default_factory=list)
     bias_findings: List[BiasAuditFinding] = Field(default_factory=list)

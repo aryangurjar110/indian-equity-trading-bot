@@ -129,6 +129,7 @@ class RiskEngine:
         quote: Optional[Tick] = None,
         context: Optional[Dict[str, Any]] = None,
         skip_market_hours: bool = False,
+        trigger_kill_switch_on_breach: bool = True,
     ) -> RiskDecision:
         """Evaluates an order against all deterministic risk rules.
 
@@ -136,12 +137,14 @@ class RiskEngine:
         """
         checked_rules: List[str] = []
 
-        # Emergency auto-monitoring check
-        if portfolio.daily_loss_pct >= settings.risk.max_daily_loss_pct:
-            self.kill_switch.trigger(f"Daily loss limit breached: {portfolio.daily_loss_pct*100:.2f}% >= {settings.risk.max_daily_loss_pct*100:.2f}%")
+        # Emergency auto-monitoring check (in historical backtests, pass trigger_kill_switch_on_breach=False
+        # so MaxDailyLossRule enforces per-session halts without permanently latching across future trading days)
+        if trigger_kill_switch_on_breach:
+            if portfolio.daily_loss_pct >= settings.risk.max_daily_loss_pct:
+                self.kill_switch.trigger(f"Daily loss limit breached: {portfolio.daily_loss_pct*100:.2f}% >= {settings.risk.max_daily_loss_pct*100:.2f}%")
 
-        if portfolio.current_drawdown_pct >= settings.risk.max_drawdown_pct:
-            self.kill_switch.trigger(f"Max drawdown breached: {portfolio.current_drawdown_pct*100:.2f}% >= {settings.risk.max_drawdown_pct*100:.2f}%")
+            if portfolio.current_drawdown_pct >= settings.risk.max_drawdown_pct:
+                self.kill_switch.trigger(f"Max drawdown breached: {portfolio.current_drawdown_pct*100:.2f}% >= {settings.risk.max_drawdown_pct*100:.2f}%")
 
         for rule in self.rules:
             # Allow skipping market hours check during backtesting or simulation

@@ -27,7 +27,17 @@ class EncryptedCredentialVault:
     ) -> None:
         base_dir = settings.data_dir
         self.vault_path = vault_path or (base_dir / ".groww_credentials.enc")
-        self.key_path = key_path or (base_dir / ".vault.key")
+        if key_path is not None:
+            self.key_path = key_path
+        else:
+            env_key_path = os.getenv("APEXQUANT_VAULT_KEY_PATH", "").strip()
+            isolated_default = Path(env_key_path) if env_key_path else (Path.home() / ".apexquant" / ".vault.key")
+            legacy_key_path = base_dir / ".vault.key"
+            # Separate symmetric key from encrypted ciphertext directory; read legacy data/.vault.key ONLY if pre-existing
+            if not isolated_default.exists() and legacy_key_path.exists() and self.vault_path.exists():
+                self.key_path = legacy_key_path
+            else:
+                self.key_path = isolated_default
 
     def _get_or_create_fernet(self) -> Fernet:
         env_key = os.getenv("APEXQUANT_VAULT_KEY", "").strip()

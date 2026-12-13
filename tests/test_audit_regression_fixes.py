@@ -171,8 +171,26 @@ def test_platt_calibration_evaluates_strictly_out_of_sample_holdout(tmp_path):
         calibrate_probs=True,
     )
     assert cal is not None
-    assert meta.metrics["eval_sample_count"] == 40.0
+    # Default purge_gap=5 leaves (80 - 5)//2 = 37 calibration rows, 5 purged, and 38 strictly OOS eval rows
+    assert meta.metrics["eval_sample_count"] == 38.0
     assert "raw_full_val_roc_auc" in meta.metrics
+
+    meta_unpurged, cal_unpurged = reg.train_and_evaluate_chronological(
+        model=LogisticRegressionModel(seed=7),
+        baseline_model=MajorityClassBaseline(seed=7),
+        X_train=X_tr,
+        y_train=y_tr,
+        X_val=X_va,
+        y_val=y_va,
+        dataset_version="ds_cal_test_0p",
+        feature_version="f_v1",
+        training_period="train",
+        validation_period="val",
+        calibrate_probs=True,
+        purge_gap=0,
+    )
+    assert cal_unpurged is not None
+    assert meta_unpurged.metrics["eval_sample_count"] == 40.0
 
 
 def test_kmeans_causal_out_of_sample_invariance():

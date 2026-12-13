@@ -6,8 +6,10 @@ Once tripped, all order generation is immediately frozen.
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -86,11 +88,12 @@ class KillSwitch:
         self._save_state()
         logger.critical(f"🚨 EMERGENCY KILL SWITCH ENGAGED: {reason}")
 
-    def reset(self, authorization_token: str = "AUTHORIZE_RESET_CONFIRMED") -> bool:  # noqa: S107
-        """Manually resets the kill switch with confirmation."""
-        valid_tokens = ("AUTHORIZE_RESET_CONFIRMED", "RESET", "CONFIRMED", "")
-        if authorization_token not in valid_tokens:
-            logger.warning("Kill switch reset attempted with invalid confirmation token.")
+    def reset(self, authorization_token: str = "") -> bool:  # noqa: S107
+        """Manually resets the kill switch strictly with an explicit non-empty confirmation token."""
+        provided = (authorization_token or "").strip()
+        expected = os.getenv("APEXQUANT_KILLSWITCH_RESET_TOKEN", "").strip() or "AUTHORIZE_RESET_CONFIRMED"
+        if not provided or not hmac.compare_digest(provided, expected):
+            logger.warning("Kill switch reset attempted with missing or invalid confirmation token.")
             return False
         self._is_active = False
         self._reason = ""

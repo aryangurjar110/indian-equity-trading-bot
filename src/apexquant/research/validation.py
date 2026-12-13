@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -47,6 +47,40 @@ class ChronologicalSplitter:
             test_idx = np.arange(test_start, test_end)
             splits.append((train_idx, test_idx))
         return splits
+
+    @staticmethod
+    def purged_date_walk_forward_splits(
+        dates: Sequence[Any],
+        n_folds: int = 4,
+        train_min_dates: int = 80,
+        purge_dates: int = 5,
+    ) -> List[Tuple[np.ndarray, np.ndarray]]:
+        """Date-level purged expanding walk-forward splits for multi-symbol panels.
+
+        Splits strictly by unique chronological dates so simultaneous multi-stock rows
+        never compress a forward-horizon purge gap below `purge_dates` trading sessions.
+        """
+        date_idx = pd.Index(dates)
+        unique_dates = date_idx.unique().sort_values()
+        n_dates = len(unique_dates)
+        if n_dates <= train_min_dates + purge_dates + n_folds:
+            return []
+
+        date_splits = ChronologicalSplitter.purged_walk_forward_splits(
+            n_rows=n_dates,
+            n_folds=n_folds,
+            train_min=train_min_dates,
+            purge_gap=purge_dates,
+        )
+        out: List[Tuple[np.ndarray, np.ndarray]] = []
+        for tr_d_idx, te_d_idx in date_splits:
+            tr_mask = date_idx.isin(unique_dates[tr_d_idx])
+            te_mask = date_idx.isin(unique_dates[te_d_idx])
+            tr_pos = np.flatnonzero(tr_mask)
+            te_pos = np.flatnonzero(te_mask)
+            if len(tr_pos) >= 20 and len(te_pos) >= 5:
+                out.append((tr_pos, te_pos))
+        return out
 
 
 def verify_causal_feature_invariance(

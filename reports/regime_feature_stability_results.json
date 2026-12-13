@@ -473,49 +473,57 @@
     "symbol": "RELIANCE.NS",
     "strategy": "TrendFollowingStrategy",
     "baseline_next_open": {
-      "return_pct": -2.78,
+      "return_pct": -2.47,
       "benchmark_return_pct": 181.73,
-      "max_drawdown_pct": 6.26,
-      "sharpe_ratio": -4.38,
-      "total_trades": 23,
-      "total_statutory_costs": 3609.08
+      "average_exposure_pct": 2.35,
+      "exposure_matched_benchmark_return_pct": 3.04,
+      "excess_over_exposure_matched_benchmark_pct": -5.51,
+      "max_drawdown_pct": 6.22,
+      "sharpe_ratio": -4.44,
+      "deployed_capital_sharpe_ratio": -0.34,
+      "idle_cash_adjusted_return_pct": 46.32,
+      "sortino_ratio": -5.36,
+      "total_trades": 31,
+      "total_statutory_costs": 5596.42,
+      "daily_loss_blocks": 0,
+      "drawdown_blocks": 480
     },
     "cost_grid": [
       {
         "slippage_bps": 5.0,
         "cost_multiplier": 1.0,
-        "return_pct": -2.78,
-        "net_profit": -13887.83,
-        "sharpe_ratio": -4.38,
-        "max_drawdown_pct": 6.26,
-        "total_statutory_costs": 3609.08
+        "return_pct": -2.47,
+        "net_profit": -12338.16,
+        "sharpe_ratio": -4.44,
+        "max_drawdown_pct": 6.22,
+        "total_statutory_costs": 5596.42
       },
       {
         "slippage_bps": 5.0,
         "cost_multiplier": 2.0,
-        "return_pct": -3.06,
-        "net_profit": -15291.36,
-        "sharpe_ratio": -4.42,
-        "max_drawdown_pct": 6.39,
-        "total_statutory_costs": 6909.42
+        "return_pct": -2.67,
+        "net_profit": -13341.22,
+        "sharpe_ratio": -4.56,
+        "max_drawdown_pct": 6.2,
+        "total_statutory_costs": 10459.12
       },
       {
         "slippage_bps": 20.0,
         "cost_multiplier": 1.0,
-        "return_pct": -3.02,
-        "net_profit": -15097.01,
-        "sharpe_ratio": -4.42,
-        "max_drawdown_pct": 6.35,
-        "total_statutory_costs": 3454.97
+        "return_pct": -2.49,
+        "net_profit": -12438.21,
+        "sharpe_ratio": -4.57,
+        "max_drawdown_pct": 6.05,
+        "total_statutory_costs": 5232.39
       },
       {
         "slippage_bps": 20.0,
         "cost_multiplier": 2.0,
-        "return_pct": -3.0,
-        "net_profit": -15016.95,
-        "sharpe_ratio": -4.46,
-        "max_drawdown_pct": 6.2,
-        "total_statutory_costs": 6579.5
+        "return_pct": -3.04,
+        "net_profit": -15179.88,
+        "sharpe_ratio": -4.62,
+        "max_drawdown_pct": 6.34,
+        "total_statutory_costs": 10079.26
       }
     ]
   },

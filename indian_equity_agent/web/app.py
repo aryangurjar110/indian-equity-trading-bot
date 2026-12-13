@@ -1387,12 +1387,15 @@ def manage_kill_switch(req: KillSwitchRequest):
         _invalidate_status_cache()
         return {"status": "success", "active": True, "reason": shared_kill_switch.reason}
     elif req.action == "reset":
-        token = req.token or "AUTHORIZE_RESET_CONFIRMED"
+        token = (req.token or "").strip()
         if shared_kill_switch.reset(token):
             _invalidate_status_cache()
             return {"status": "success", "active": False, "message": "Kill switch successfully reset"}
         else:
-            raise HTTPException(status_code=400, detail="Invalid reset token.")
+            raise HTTPException(
+                status_code=400,
+                detail="Missing or invalid reset token. Explicit confirmation token is required.",
+            )
     raise HTTPException(status_code=400, detail="Unknown action. Use 'trigger' or 'reset'")
 
 

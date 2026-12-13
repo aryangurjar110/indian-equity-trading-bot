@@ -196,12 +196,18 @@ class StrategyEvolutionEngine:
             # Profit Factor
             st.profit_factor = round((st.gross_profit / max(1.0, st.gross_loss)), 2)
 
-            # Dynamic Continuous Re-Weighting (Evolution)
-            # High win-rate & high profit factor strategies scale up in priority
-            # Losing strategies get deprioritized to minimize exposure
-            performance_score = (st.win_rate - 0.5) * 1.5 + (min(2.5, st.profit_factor) - 1.0) * 0.4
-            new_weight = 1.0 + performance_score
-            st.weight = round(max(0.20, min(2.50, new_weight)), 2)
+            # Dynamic Continuous Re-Weighting (Evolution with Bayesian Sample-Size Shrinkage)
+            # Enforces a minimum sample floor (min 3 trades) and scales linearly toward full weighting at 10+ trades
+            # so a single outlier trade cannot distort portfolio allocation weights (e.g., 1 trade -> weight 1.00).
+            min_trades_for_adaptation = 3
+            full_confidence_trades = 10.0
+            if st.trades_count < min_trades_for_adaptation:
+                st.weight = 1.0
+            else:
+                shrinkage = min(1.0, st.trades_count / full_confidence_trades)
+                performance_score = (st.win_rate - 0.5) * 1.5 + (min(2.5, st.profit_factor) - 1.0) * 0.4
+                new_weight = 1.0 + (shrinkage * performance_score)
+                st.weight = round(max(0.20, min(2.50, new_weight)), 2)
             st.last_updated = now_str
 
             logger.info(

@@ -16,6 +16,8 @@ mlflow.db
 data/*.db*
 data/kill_switch_state.json
 data/trader_state.json
+data/strategy_evolution.json
+data/trade_journal.json
 data/execution_orders.json
 data/groww_portfolio_cache.json
 data/balance_history.json

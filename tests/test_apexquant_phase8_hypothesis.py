@@ -35,7 +35,9 @@ def test_property_indian_statutory_cost_accounting(qty, p_in, p_out, is_mis, is_
     assert res["brokerage"] >= 0.0
     assert res["gst"] >= 0.0
     assert res["net_pnl"] == pytest.approx(round(res["gross_pnl"] - res["total_charges"], 2), abs=0.05)
-    assert res["total_charges"] == pytest.approx(round(res["brokerage"] + res["total_taxes"], 2), abs=0.05)
+    assert res["total_charges"] == pytest.approx(
+        round(res["brokerage"] + res.get("dp_charges", 0.0) + res["total_taxes"], 2), abs=0.05
+    )
 
 
 @hyp_settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow], deadline=None)

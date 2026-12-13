@@ -539,17 +539,30 @@ class ApexQuantFalsifyEngine:
             )
         )
 
-        # 3. Statistical Inference (Newey-West HAC OLS + Welch + Circular-Block Bootstrap)
+        # 3. Statistical Inference (Date-Aligned Cross-Sectional HAC OLS + Welch + Circular-Block Bootstrap)
         X_all = valid_df[fcols]
         y_bin_all = valid_df["_y_bin"].to_numpy(dtype=int)
         y_ret_all = valid_df["_fwd_ret"].to_numpy(dtype=float)
         sig_all = valid_df["_clause_signal"].to_numpy(dtype=bool)
 
-        ols_res = self.stats.ols_regression(
-            y=y_ret_all,
-            X=X_all,
-            hac_lags=max(1, hypothesis.horizon_bars),
-        )
+        # Aggregate equal-weight by trading date so Newey-West HAC lag L aligns chronologically across time
+        # rather than striding across distinct ticker rows sorted by (_date, _symbol).
+        daily_cs = valid_df.groupby("_date", as_index=True, sort=True)[list(fcols) + ["_fwd_ret"]].mean()
+        if len(daily_cs) >= max(25, len(fcols) + 5):
+            ols_res = self.stats.ols_regression(
+                y=daily_cs["_fwd_ret"].to_numpy(dtype=float),
+                X=daily_cs[list(fcols)],
+                hac_lags=max(1, hypothesis.horizon_bars),
+            )
+            ols_granularity = "equal_weight_daily_cross_section"
+        else:
+            ols_res = self.stats.ols_regression(
+                y=y_ret_all,
+                X=X_all,
+                hac_lags=max(1, hypothesis.horizon_bars),
+            )
+            ols_granularity = "raw_panel_insufficient_dates"
+
         cond_res = self.stats.conditional_return_analysis(
             returns=y_ret_all,
             condition_mask=sig_all,
@@ -564,25 +577,40 @@ class ApexQuantFalsifyEngine:
         )
 
         cond_p = float(cond_res.get("welch_t_test", {}).get("p_value", 1.0)) if cond_res.get("sufficient_samples") else 1.0
-        ols_pvals = [float(c["p_value"]) for c in ols_res.get("coefficients", [])[1:]]
-        best_ols_p = min(ols_pvals) if ols_pvals else 1.0
-        raw_stat_p = min(cond_p, best_ols_p) if int(np.sum(sig_all)) >= 10 else best_ols_p
+        ols_pvals = sorted(float(c["p_value"]) for c in ols_res.get("coefficients", [])[1:])
+        best_ols_p = ols_pvals[0] if ols_pvals else 1.0
+        # Within-hypothesis Holm-Bonferroni correction across feature slopes (avoid picking min before BH!)
+        ols_holm_p = min(1.0, best_ols_p * max(1, len(ols_pvals)))
+        # Pre-specified single primary p-value: rule Welch test when triggers >= 10, else Holm-adjusted slope test
+        primary_test_name = "conditional_welch_t" if int(np.sum(sig_all)) >= 10 else "daily_hac_ols_holm"
+        raw_stat_p = cond_p if int(np.sum(sig_all)) >= 10 else ols_holm_p
 
-        # 4. Rigorous Purged Expanding Walk-Forward Splits vs MajorityClassBaseline
+        # 4. Rigorous Date-Based Purged Expanding Walk-Forward Splits vs Per-Fold MajorityClassBaseline
         h_purge = hypothesis.horizon_bars + 1
-        train_min = max(40, int(n_aligned * 0.42))
-        wf_splits = ChronologicalSplitter.purged_walk_forward_splits(
-            n_rows=n_aligned,
+        dates_seq = valid_df["_date"].to_numpy()
+        unique_dates = pd.Index(dates_seq).unique().sort_values()
+        train_min_dates = max(30, int(len(unique_dates) * 0.42))
+        wf_splits = ChronologicalSplitter.purged_date_walk_forward_splits(
+            dates=dates_seq,
             n_folds=n_folds,
-            train_min=train_min,
-            purge_gap=h_purge,
+            train_min_dates=train_min_dates,
+            purge_dates=h_purge,
         )
         if not wf_splits:
-            tr_sl, va_sl, te_sl = ChronologicalSplitter.train_val_test_split(n_aligned, 0.50, 0.15, purge_gap=h_purge)
-            wf_splits = [(np.arange(tr_sl.start, tr_sl.stop), np.arange(va_sl.start, te_sl.stop))]
+            if len(unique_dates) >= h_purge + 25:
+                d_tr_end = max(15, int(len(unique_dates) * 0.50))
+                d_te_start = min(len(unique_dates) - 5, d_tr_end + h_purge)
+                date_idx = pd.Index(dates_seq)
+                tr_mask = date_idx.isin(unique_dates[:d_tr_end])
+                te_mask = date_idx.isin(unique_dates[d_te_start:])
+                wf_splits = [(np.flatnonzero(tr_mask), np.flatnonzero(te_mask))]
+            else:
+                tr_sl, va_sl, te_sl = ChronologicalSplitter.train_val_test_split(n_aligned, 0.50, 0.15, purge_gap=h_purge)
+                wf_splits = [(np.arange(tr_sl.start, tr_sl.stop), np.arange(va_sl.start, te_sl.stop))]
 
         wf_results: List[WalkForwardFoldResult] = []
         oos_probs_all: List[np.ndarray] = []
+        oos_base_all: List[np.ndarray] = []
         oos_y_bin_all: List[np.ndarray] = []
         oos_y_ret_all: List[np.ndarray] = []
         oos_sig_all: List[np.ndarray] = []
@@ -611,16 +639,30 @@ class ApexQuantFalsifyEngine:
             raw_te = cand_mdl.predict_raw(X_te)
             base_te = base_mdl.predict_raw(X_te)
 
-            # Disjoint chronological Platt calibration (fit first half, score strictly second half if >= 40)
-            if len(X_te) >= 40:
-                half = len(X_te) // 2
-                cal = PlattProbabilityCalibrator().fit(raw_te[:half], y_te[:half])
-                eval_idx_local = te_idx[half:]
-                eval_probs = cal.transform(raw_te[half:])
-                eval_base = base_te[half:]
-                eval_yb = y_te[half:]
-                eval_yr = yr_te[half:]
-                eval_sig = sig_te[half:]
+            # Date-purged chronological Platt calibration: fit on first calibration slice,
+            # purge `horizon_bars` unique dates, and evaluate strictly on post-purge remainder.
+            te_date_idx = pd.Index(valid_df["_date"].iloc[te_idx])
+            te_fold_dates = te_date_idx.unique().sort_values()
+            if len(te_fold_dates) >= 20 + hypothesis.horizon_bars and len(X_te) >= 40:
+                cal_d_end = max(8, (len(te_fold_dates) - hypothesis.horizon_bars) // 2)
+                eval_d_start = cal_d_end + hypothesis.horizon_bars
+                cal_mask = np.asarray(te_date_idx.isin(te_fold_dates[:cal_d_end]), dtype=bool)
+                eval_mask = np.asarray(te_date_idx.isin(te_fold_dates[eval_d_start:]), dtype=bool)
+                if int(np.sum(cal_mask)) >= 15 and int(np.sum(eval_mask)) >= 15:
+                    cal = PlattProbabilityCalibrator().fit(raw_te[cal_mask], y_te[cal_mask])
+                    eval_idx_local = te_idx[eval_mask]
+                    eval_probs = cal.transform(raw_te[eval_mask])
+                    eval_base = base_te[eval_mask]
+                    eval_yb = y_te[eval_mask]
+                    eval_yr = yr_te[eval_mask]
+                    eval_sig = sig_te[eval_mask]
+                else:
+                    eval_idx_local = te_idx
+                    eval_probs = raw_te
+                    eval_base = base_te
+                    eval_yb = y_te
+                    eval_yr = yr_te
+                    eval_sig = sig_te
             else:
                 eval_idx_local = te_idx
                 eval_probs = raw_te
@@ -666,21 +708,22 @@ class ApexQuantFalsifyEngine:
                 )
             )
             oos_probs_all.append(eval_probs)
+            oos_base_all.append(eval_base)
             oos_y_bin_all.append(eval_yb)
             oos_y_ret_all.append(eval_yr)
             oos_sig_all.append(eval_sig)
             oos_indices_all.append(eval_idx_local)
 
         probs_cat = np.concatenate(oos_probs_all)
+        base_probs_cat = np.concatenate(oos_base_all)
         yb_cat = np.concatenate(oos_y_bin_all)
         yr_cat = np.concatenate(oos_y_ret_all)
         sig_cat = np.concatenate(oos_sig_all)
         oos_df = valid_df.iloc[np.concatenate(oos_indices_all)]
 
-        # Combined OOS Model vs Baseline metrics
+        # Combined OOS Model vs Expanding Per-Fold MajorityClass Baseline metrics
         agg_cand = ModelEvaluator.classification_metrics(yb_cat, probs_cat)
-        base_global = MajorityClassBaseline(seed=seed).fit(X_all.iloc[wf_splits[0][0]], pd.Series(y_bin_all[wf_splits[0][0]]))
-        agg_base = ModelEvaluator.classification_metrics(yb_cat, base_global.predict_raw(oos_df[fcols]))
+        agg_base = ModelEvaluator.classification_metrics(yb_cat, base_probs_cat)
 
         mean_tr_auc = float(np.mean(train_aucs)) if train_aucs else 0.5
         mean_oos_auc = float(agg_cand.get("roc_auc", 0.5))
@@ -701,7 +744,7 @@ class ApexQuantFalsifyEngine:
             n_perm=n_permutations,
         )
 
-        # 6. Verdict Synthesis (Adversarial Disproof First)
+        # 6. Verdict Synthesis (Adversarial Disproof First — Separating Rule-Signal vs ML Classifier Evidence)
         critical_leak = any(b.detected and b.severity == "CRITICAL" for b in bias_findings)
         folds_beating_ll = sum(1 for f in wf_results if f.beat_baseline_log_loss)
         folds_beating_net = sum(1 for f in wf_results if f.beat_zero_after_costs)
@@ -714,12 +757,12 @@ class ApexQuantFalsifyEngine:
             reasons.append("CRITICAL look-ahead or target leakage detected by causal auditing.")
         if not agg_ll_better or folds_beating_ll < (len(wf_results) / 2.0):
             reasons.append(
-                f"Failed out-of-sample baseline Log Loss ({agg_cand.get('log_loss', 0):.4f} vs baseline {agg_base.get('log_loss', 0):.4f}; "
+                f"ML classifier failed OOS baseline Log Loss ({agg_cand.get('log_loss', 0):.4f} vs expanding baseline {agg_base.get('log_loss', 0):.4f}; "
                 f"beat baseline in {folds_beating_ll}/{len(wf_results)} folds)."
             )
         else:
             supports.append(
-                f"Candidate beat baseline Log Loss ({agg_cand.get('log_loss', 0):.4f} < {agg_base.get('log_loss', 0):.4f}) across {folds_beating_ll}/{len(wf_results)} folds."
+                f"ML classifier beat expanding baseline Log Loss ({agg_cand.get('log_loss', 0):.4f} < {agg_base.get('log_loss', 0):.4f}) across {folds_beating_ll}/{len(wf_results)} folds."
             )
 
         if not placebo.rejected_null_at_alpha:
@@ -732,10 +775,10 @@ class ApexQuantFalsifyEngine:
             )
 
         if not cost_check.passed_baseline_friction:
-            reasons.append(f"Eroded by realistic NSE costs: {cost_check.verdict_note}")
+            reasons.append(f"Rule signal eroded by realistic NSE costs: {cost_check.verdict_note}")
         else:
             supports.append(
-                f"Net expectancy +{cost_check.tiers[1].net_mean_trade_return_pct:.3f}%/trade after 1.0x statutory charges + 5 bps slippage ({n_oos_trades} trades)."
+                f"Rule signal net expectancy +{cost_check.tiers[1].net_mean_trade_return_pct:.3f}%/trade after 1.0x statutory charges + 5 bps slippage ({n_oos_trades} trades)."
             )
 
         power_finding = next((b for b in bias_findings if b.check_name == "effective_sample_power"), None)
@@ -745,6 +788,26 @@ class ApexQuantFalsifyEngine:
 
         if epistemic == EpistemicStatus.SAMPLE_SYNTHETIC_DATA:
             reasons.append("Executed on SAMPLE_SYNTHETIC_DATA; ineligible as real Indian equity market evidence.")
+
+        # Independent track verdicts so ML model failure never masks positive rule expectancy (or vice versa)
+        ml_beats = agg_ll_better and (folds_beating_ll >= (len(wf_results) / 2.0)) and (placebo.empirical_auc_p_value < 0.05)
+        ml_classifier_verdict = (
+            "REJECTED_LEAKAGE"
+            if critical_leak
+            else ("BEATS_BASELINE" if ml_beats else "FAILS_BASELINE")
+        )
+        if critical_leak:
+            rule_signal_verdict = "REJECTED_LEAKAGE"
+        elif epistemic == EpistemicStatus.SAMPLE_SYNTHETIC_DATA:
+            rule_signal_verdict = "SYNTHETIC_NON_EVIDENCE"
+        elif underpowered:
+            rule_signal_verdict = "UNDERPOWERED"
+        elif cost_check.passed_baseline_friction and placebo.empirical_spread_p_value < 0.05:
+            rule_signal_verdict = "PASS_NET_EXPECTANCY"
+        elif cost_check.passed_baseline_friction:
+            rule_signal_verdict = "POSITIVE_UNCONFIRMED_BY_PLACEBO"
+        else:
+            rule_signal_verdict = "FAIL_COSTS_OR_NO_EDGE"
 
         if critical_leak or (len(reasons) >= 2) or (not agg_ll_better and not cost_check.passed_baseline_friction):
             verdict = FalsificationVerdict.FALSIFIED
@@ -759,19 +822,26 @@ class ApexQuantFalsifyEngine:
 
         limitations = [
             "Universe survivorship caveat: active large-cap NSE feeds omit delisted/merged historical constituents.",
-            f"Overlapping {hypothesis.horizon_bars}-bar return autocorrelation mitigated via Newey-West HAC, block bootstrap, and purge gap={h_purge}.",
+            f"Overlapping {hypothesis.horizon_bars}-bar return autocorrelation mitigated via daily-aggregated Newey-West HAC, block bootstrap, and date purge gap={h_purge} trading days.",
         ]
+        if len(symbols) < 20:
+            limitations.append(
+                f"Small-universe breadth limitation: N={len(symbols)} active stocks cannot refute broad cross-sectional market anomalies."
+            )
         if epistemic == EpistemicStatus.SAMPLE_SYNTHETIC_DATA:
             limitations.insert(0, "SAMPLE_SYNTHETIC_DATA run: random-walk/simulated bars prove pipeline rigor ONLY, never market edge.")
 
         conclusion = (
-            f"FALSIFIED ({hypothesis.title}): Disproved under out-of-sample scrutiny — " + " | ".join(reasons)
+            f"FALSIFIED ({hypothesis.title}) [Rule={rule_signal_verdict} | ML={ml_classifier_verdict}]: "
+            f"Disproved under out-of-sample scrutiny — " + " | ".join(reasons)
             if verdict == FalsificationVerdict.FALSIFIED
             else (
-                f"INCONCLUSIVE ({hypothesis.title}): Cannot confirm genuine edge — " + " | ".join(reasons)
+                f"INCONCLUSIVE ({hypothesis.title}) [Rule={rule_signal_verdict} | ML={ml_classifier_verdict}]: "
+                f"Cannot confirm genuine edge — " + " | ".join(reasons)
                 if verdict == FalsificationVerdict.INCONCLUSIVE
                 else (
-                    f"SURVIVED PROVISIONAL ({hypothesis.title}): Passed causality, OOS Log Loss ({folds_beating_ll}/{len(wf_results)} folds), "
+                    f"SURVIVED PROVISIONAL ({hypothesis.title}) [Rule={rule_signal_verdict} | ML={ml_classifier_verdict}]: "
+                    f"Passed causality, OOS Log Loss ({folds_beating_ll}/{len(wf_results)} folds), "
                     f"placebo null, and NSE statutory cost checks. Subject to survivorship caveats; not proof of future returns."
                 )
             )
@@ -816,13 +886,19 @@ class ApexQuantFalsifyEngine:
             date_range=date_range,
             total_aligned_rows=n_aligned,
             verdict=verdict,
+            rule_signal_verdict=rule_signal_verdict,
+            ml_classifier_verdict=ml_classifier_verdict,
             falsification_reasons=reasons,
             supporting_signals=supports,
             bias_findings=bias_findings,
             critical_leakage_detected=critical_leak,
             statistical_summary={
+                "primary_test": primary_test_name,
                 "raw_p_value": round(raw_stat_p, 6),
                 "conditional_welch_p": round(cond_p, 6),
+                "ols_min_raw_p": round(best_ols_p, 6),
+                "ols_holm_adjusted_p": round(ols_holm_p, 6),
+                "ols_granularity": ols_granularity,
                 "hedges_g": cond_res.get("hedges_g", 0.0),
                 "bootstrap_95_ci": [boot_sig.get("ci_low", 0.0), boot_sig.get("ci_high", 0.0)],
                 "hac_ols_r2": ols_res.get("r2", 0.0),

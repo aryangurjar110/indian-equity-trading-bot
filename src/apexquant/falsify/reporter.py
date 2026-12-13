@@ -38,8 +38,8 @@ def render_batch_markdown_report(batch: FalsifyBatchReport) -> str:
         "",
         "## 2. Hypothesis-by-Hypothesis Verdict Matrix",
         "",
-        "| ID | Category | Verdict | OOS ROC-AUC | Model Log Loss | Baseline Log Loss | Placebo $p$ | BH FDR Adj $p$ | Net Trade Return (1x+5bps) |",
-        "| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| ID | Category | Combined | Rule Verdict | ML Verdict | OOS ROC-AUC | Model LL | Base LL | Placebo $p$ | BH FDR $p$ | Net Return (1x+5bps) |",
+        "| :--- | :--- | :---: | :---: | :---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
 
     for r in batch.reports:
@@ -51,6 +51,7 @@ def render_batch_markdown_report(batch: FalsifyBatchReport) -> str:
         pl_p = min(pl.empirical_auc_p_value, pl.empirical_spread_p_value) if pl else 1.0
         lines.append(
             f"| `{r.hypothesis.hypothesis_id}` | `{r.hypothesis.category}` | **{r.verdict.value}** | "
+            f"`{r.rule_signal_verdict or 'N/A'}` | `{r.ml_classifier_verdict or 'N/A'}` | "
             f"{bc.get('candidate_roc_auc', 0.5):.4f} | {bc.get('candidate_log_loss', 0.693):.4f} | "
             f"{bc.get('baseline_log_loss', 0.693):.4f} | {pl_p:.4f} | {ss.get('bh_fdr_adjusted_p', 1.0):.4f} | "
             f"{net_r:+.4f}% |"

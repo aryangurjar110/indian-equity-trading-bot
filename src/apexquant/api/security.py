@@ -35,14 +35,24 @@ def verify_api_access(authorization: Optional[str] = Header(default=None)) -> No
         raise HTTPException(status_code=401, detail="Invalid API authentication token.")
 
 
-def check_write_origin_authorized(method: str, client_host: str) -> Optional[str]:
-    """Blocks unauthenticated non-loopback HTTP write requests when APEXQUANT_API_TOKEN is unset."""
+def check_write_origin_authorized(
+    method: str,
+    client_host: str,
+    forwarded_header: Optional[str] = None,
+) -> Optional[str]:
+    """Blocks unauthenticated non-loopback or reverse-proxied HTTP write requests when APEXQUANT_API_TOKEN is unset."""
     if method.upper() not in ("POST", "PUT", "PATCH", "DELETE"):
         return None
     if settings.security.api_auth_token.strip():
         return None
     require_always = os.getenv("APEXQUANT_REQUIRE_API_TOKEN", "").strip().lower() in ("1", "true", "yes")
-    if require_always or (client_host and client_host not in _LOOPBACK_HOSTS):
+    if require_always:
+        return "APEXQUANT_API_TOKEN is required for all HTTP write operations."
+    if forwarded_header and forwarded_header.strip():
+        hops = [h.strip() for h in forwarded_header.split(",") if h.strip()]
+        if any(h not in _LOOPBACK_HOSTS for h in hops):
+            return "APEXQUANT_API_TOKEN must be configured when write requests traverse a reverse proxy."
+    if client_host and client_host not in _LOOPBACK_HOSTS:
         return "APEXQUANT_API_TOKEN must be configured for non-loopback write operations."
     return None
 
@@ -58,16 +68,30 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         client_ip = request.client.host if request.client else "local"
-        auth_err = check_write_origin_authorized(getattr(request, "method", "GET"), client_ip)
+        headers = getattr(request, "headers", {}) or {}
+        proxy_hdr = (
+            headers.get("x-forwarded-for")
+            or headers.get("x-real-ip")
+            or headers.get("forwarded")
+            or ""
+        )
+        auth_err = check_write_origin_authorized(
+            getattr(request, "method", "GET"),
+            client_ip,
+            forwarded_header=proxy_hdr or None,
+        )
         if auth_err:
             return JSONResponse(status_code=401, content={"detail": auth_err})
 
+        effective_rate_key = (
+            proxy_hdr.split(",")[0].strip() if proxy_hdr and client_ip in _LOOPBACK_HOSTS else client_ip
+        )
         limit = max(1, int(settings.security.max_requests_per_minute or self.limit))
         now = time.monotonic()
         cutoff = now - 60.0
 
         with self._lock:
-            q = self._hits[client_ip]
+            q = self._hits[effective_rate_key]
             while q and q[0] < cutoff:
                 q.popleft()
             if len(q) >= limit:
