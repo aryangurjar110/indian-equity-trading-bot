@@ -63,13 +63,12 @@ Professional-grade institutional trading terminal for Indian Equities (NSE/BSE),
 
 ## Core Features
 
-### 1. Professional Pure-Black Dashboard
-- **Theme:** True black (#000000) with high-contrast semantic colors
+### 1. Dashboard
+- **Theme:** Black (#000000) with semantic color coding
 - **Typography:** Inter (UI) + JetBrains Mono (tabular data)
 - **Responsive:** Mobile-first (320px) to desktop (1400px+)
-- **Density:** High information density without visual clutter
 
-### 2. Strict Epistemic Boundaries
+### 2. Data Source Labels
 Every panel, card, and chart explicitly labels its data source:
 - **LIVE GROWW** — Verified brokerage data via official API
 - **PAPER SIMULATION** — Local execution engine with realistic slippage & costs
@@ -184,17 +183,10 @@ FastAPI application with structured endpoints:
 
 ## Data Integrity & Epistemic Boundaries
 
-### The Simulation Boundary Problem
-Most trading platforms mix real and simulated data without clear demarcation, leading to:
-- False confidence from paper profits
-- Invisible risk from untracked fees
-- Deployment errors from assuming paper behavior matches live
+### Explicit Boundary Markers
 
-### ApexQuant Solution: Explicit Boundary Markers
-
-**1. Visual Boundary Banner (Always Visible)**
+**1. Visual Boundary Banner**
 ```
-═══════════════════════════════════════════════════════════════
 SIMULATION BOUNDARY: All balances, P&L, positions, and charts 
 below reflect Paper Trading Simulation data. 
 Real Groww funds sync only after verified API connection.
