@@ -1,12 +1,11 @@
-"""FastAPI Web Application and Localhost Mission Control Dashboard for Indian Equities.
+"""FastAPI Web Application — Clean Trading Mission Control for Indian Equities.
 
-Provides a clean, streamlined, 100% web-based trading control center:
+Provides a streamlined web-based trading control center:
 - Continuous background trading engine (Start/Stop)
-- Configurable Max Loss, Min Loss / Target Profit, and Run Time duration
-- Live Groww real wallet margin and P&L synchronization
-- Real-time Gemini analysis and Groww execution terminal
-- Active open position management with manual 1-click Exit and Emergency Close-All
-- In-browser settings modal for Groww credentials and Gemini API key
+- Configurable Max Loss, Target Profit, and Session Duration
+- Live Groww wallet margin and P&L synchronization
+- Real-time position management with manual 1-click Exit and Emergency Close-All
+- Settings modal for Groww credentials
 """
 
 from __future__ import annotations
@@ -23,8 +22,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from apexquant.aee import aee_v1_router, get_aee_worker, should_auto_start_aee
-from apexquant.agent import agent_v1_router, configure_agent_runtime, get_agent_worker
 from apexquant.api.credentials import EncryptedCredentialVault
 from apexquant.api.security import RateLimitMiddleware
 from apexquant.api.security import verify_api_access as _verify_api_access
@@ -32,7 +29,7 @@ from apexquant.api.security import verify_api_access as _verify_api_access
 from ..ai_engine.gemini_analyst import GeminiMarketAnalyst
 from ..config import settings
 from ..core.logging_utils import configure_structured_logging
-from ..core.models import Order, OrderSide, OrderType, ProductType
+from ..core.models import OrderSide
 from ..core.symbols import format_nse_symbol, normalize_symbol
 from ..execution import create_broker
 from ..execution.base_broker import BaseBroker
@@ -43,8 +40,6 @@ from ..market_data.calendar import IndianMarketCalendar
 from ..market_data.yfinance_source import YFinanceSource
 from ..risk.engine import RiskEngine
 from ..risk.kill_switch import KillSwitch
-from .research_api import research_router
-from .research_ui import RESEARCH_WORKSTATION_HTML
 from .trader_service import AutonomousTraderService
 
 configure_structured_logging(json_format=True)
@@ -108,26 +103,11 @@ trader_service = AutonomousTraderService(
 )
 
 
-configure_agent_runtime(
-    lambda: {
-        "shared_broker": shared_broker,
-        "risk_engine": shared_risk_engine,
-        "kill_switch": shared_kill_switch,
-        "trader_service": trader_service,
-    }
-)
-
-
 @asynccontextmanager
 async def lifespan(app_instance: FastAPI):
     logger.info(
-        f"Initializing ApexQuant Research & Trading Workstation (research_mode={settings.research.research_mode}, broker={_effective_broker_type})..."
+        f"Initializing ApexQuant Trading Desk (research_mode={settings.research.research_mode}, broker={_effective_broker_type})..."
     )
-    agent_worker = get_agent_worker()
-    agent_worker.start()
-    aee_worker = get_aee_worker()
-    if should_auto_start_aee():
-        aee_worker.start()
     if (
         not settings.research.research_mode
         and settings.research.allow_live_execution
@@ -141,15 +121,10 @@ async def lifespan(app_instance: FastAPI):
         trader_service._save_persistent_state()
     yield
     logger.info("Server shutting down, stopping workers and saving persistent state...")
-    aee_worker.stop()
-    agent_worker.stop(timeout_seconds=3.0)
     trader_service._save_persistent_state()
 
 
-app = FastAPI(title="ApexQuant Autonomous Intelligence, Research & Trading Platform", version="3.1.0", lifespan=lifespan)
-app.include_router(research_router)
-app.include_router(agent_v1_router)
-app.include_router(aee_v1_router)
+app = FastAPI(title="ApexQuant Trading Desk", version="3.1.0", lifespan=lifespan)
 
 
 @app.middleware("http")
@@ -264,8 +239,6 @@ class RiskConfigRequest(BaseModel):
 
 _cached_status_dict = None
 _cached_status_ts = 0.0
-_cached_quotes: Dict[str, Any] = {}
-_cached_quotes_ts = 0.0
 
 
 def _current_trading_mode() -> str:
@@ -282,6 +255,7 @@ def _invalidate_status_cache() -> None:
     global _cached_status_dict, _cached_status_ts
     _cached_status_dict = None
     _cached_status_ts = 0.0
+
 
 @app.get("/api/status")
 def get_status():
@@ -574,30 +548,6 @@ def get_status():
         }
 
 
-@app.get("/api/debug-status")
-def debug_status():
-    """Diagnostic endpoint to inspect individual status pipeline steps safely."""
-    steps: Dict[str, Any] = {}
-    try:
-        steps["1_start"] = "ok"
-        now_ist = IndianMarketCalendar.now_ist()
-        steps["2_calendar"] = str(now_ist)
-        p = shared_broker.get_portfolio_state()
-        steps["3_portfolio"] = {
-            "cash": p.cash,
-            "total_equity": p.total_equity,
-            "positions_keys": list(p.positions.keys()),
-        }
-        w = shared_broker.get_wallet_margins()
-        steps["4_wallet_status"] = w.get("status") if isinstance(w, dict) else "unknown"
-        t = trader_service.get_status()
-        steps["5_trader_state"] = t.get("state") if isinstance(t, dict) else "unknown"
-        return {"success": True, "steps": steps}
-    except Exception as e:
-        logger.error("Debug status failure: %s", e, exc_info=True)
-        return {"success": False, "steps": steps, "error": "Diagnostic error"}
-
-
 @app.get("/api/wallet")
 def get_wallet():
     """Fetches live Groww Real Wallet margins and P&L."""
@@ -638,12 +588,6 @@ async def stop_trader():
 async def get_trader_status():
     """Returns autonomous runner status."""
     return trader_service.get_status()
-
-
-@app.get("/api/evolution")
-def get_strategy_evolution():
-    """Returns adaptive strategy evolution, dynamic weights, and continuous learning metrics."""
-    return trader_service.evolution_engine.get_evolution_summary()
 
 
 @app.get("/api/logs/stream")
@@ -911,116 +855,6 @@ def sync_groww_account():
     }
 
 
-class GrowwOrderDryRunRequest(BaseModel):
-    symbol: str
-    side: str = "BUY"
-    order_type: str = "LIMIT"
-    product: str = "CNC"
-    quantity: int = 1
-    price: float = 0.0
-    trigger_price: float = 0.0
-    exchange: str = "NSE"
-    validity: str = "DAY"
-    check_broker_margin: bool = True
-
-
-@app.get("/api/broker/groww/readiness")
-def get_groww_compliance_readiness():
-    """Verifies Groww API permissions, JWT expiry, static IP, OPS ceiling, and non-execution lock."""
-    return groww_broker.get_compliance_readiness().model_dump()
-
-
-@app.post("/api/broker/groww/refresh", dependencies=[Depends(_verify_api_access)])
-def refresh_groww_session(totp_code: Optional[str] = None):
-    """Attempts thread-safe session refresh/re-authentication without deleting saved keys."""
-    out = groww_broker.refresh_session(totp_code=totp_code)
-    _invalidate_status_cache()
-    return out
-
-
-@app.get("/api/broker/groww/market/{symbol}")
-def get_groww_live_quote(symbol: str, exchange: str = "NSE"):
-    """Fetches permitted real-time quote & circuit limits directly from GrowwAPI (never fabricates offline prices)."""
-    if not groww_broker.is_authenticated:
-        raise HTTPException(status_code=400, detail="Groww account must be connected to fetch permitted Groww market quotes.")
-    tick, meta = groww_broker.get_quote(symbol, exchange=exchange, segment="CASH")
-    inst = groww_broker.get_instrument(symbol, exchange=exchange)
-    return {
-        "quote": meta,
-        "tick": tick.model_dump(mode="json") if tick else None,
-        "instrument": inst.model_dump() if inst else None,
-    }
-
-
-@app.post("/api/broker/groww/orders/validate", dependencies=[Depends(_verify_api_access)])
-def validate_groww_order_dry_run(req: GrowwOrderDryRunRequest):
-    """Validates order geometry, tick rounding, RiskEngine rules & optional Groww margin WITHOUT submitting any trade."""
-    otype_raw = req.order_type.strip().upper()
-    if otype_raw == "MARKET":
-        otype = OrderType.MARKET
-    elif otype_raw == "SL":
-        otype = OrderType.SL
-    elif otype_raw in ("SL_M", "SL-M"):
-        otype = OrderType.SL_M
-    else:
-        otype = OrderType.LIMIT
-
-    ord_obj = Order(
-        order_id=f"DRYRUN_{uuid.uuid4().hex[:8]}",
-        symbol=req.symbol,
-        side=OrderSide.SELL if req.side.strip().upper() == "SELL" else OrderSide.BUY,
-        order_type=otype,
-        product=ProductType.MIS if req.product.strip().upper() == "MIS" else ProductType.CNC,
-        quantity=max(1, req.quantity),
-        price=float(req.price or 0.0),
-        trigger_price=float(req.trigger_price or 0.0),
-    )
-    inst = groww_broker.get_instrument(req.symbol, exchange=req.exchange) if groww_broker.is_authenticated else None
-    val = groww_broker.validate_order(
-        ord_obj,
-        exchange=req.exchange,
-        validity=req.validity,
-        instrument=inst,
-    )
-    portfolio = shared_broker.get_portfolio_state()
-    risk_decision = shared_risk_engine.evaluate_order(
-        order=ord_obj,
-        portfolio=portfolio,
-        instrument=inst,
-        context={"is_live_broker": _current_trading_mode() != "PAPER"},
-    )
-    margin_check = (
-        groww_broker.check_order_margin(ord_obj, exchange=req.exchange)
-        if (req.check_broker_margin and groww_broker.is_authenticated and val.valid)
-        else {"status": "SKIPPED_OR_DISCONNECTED", "margin_verified": False}
-    )
-    live_ok, live_lock_reason = groww_broker.is_live_order_authorized()
-    return {
-        "dry_run_only": True,
-        "live_order_submitted": False,
-        "live_execution_authorized": live_ok,
-        "live_lock_reason": live_lock_reason,
-        "broker_validation": val.model_dump(),
-        "risk_decision": risk_decision.model_dump(),
-        "margin_check": margin_check,
-    }
-
-
-@app.post("/api/broker/groww/reconcile", dependencies=[Depends(_verify_api_access)])
-def reconcile_groww_account():
-    """Reconciles paginated Groww orders and live positions against local execution logs without placing orders."""
-    if not groww_broker.is_authenticated:
-        raise HTTPException(status_code=400, detail="Groww account is not connected.")
-    report = groww_broker.reconcile_orders(local_orders=groww_broker._local_orders)
-    history = trader_service.get_order_history()
-    _invalidate_status_cache()
-    return {
-        "status": "RECONCILED",
-        "reconciliation": report,
-        "merged_orders_count": len(history),
-    }
-
-
 @app.post("/api/trading/mode", dependencies=[Depends(_verify_api_access)])
 async def set_trading_mode(req: TradingModeRequest):
     """Explicitly switches between safe Paper Trading and verified Live Groww execution."""
@@ -1097,14 +931,14 @@ def get_order_book():
 @app.get("/api/market/quotes")
 def get_live_market_quotes(symbols: Optional[str] = None):
     """Fetches real NSE index & watchlist market quotes without fabricating offline prices."""
-    global _cached_quotes, _cached_quotes_ts
+    global _cached_status_dict, _cached_status_ts
 
     import yfinance as yf
 
     now_ts = time.time()
     req_list = [s.strip() for s in symbols.split(",") if s.strip()] if symbols else list(trader_service.watchlist[:12])
-    if symbols is None and _cached_quotes and (now_ts - _cached_quotes_ts < 12.0):
-        return _cached_quotes
+    if symbols is None and _cached_status_dict and (now_ts - _cached_status_ts < 12.0):
+        return _cached_status_dict
 
     index_map = {"^NSEI": "NIFTY 50", "^NSEBANK": "NIFTY BANK"}
     indices_out: List[Dict[str, Any]] = []
@@ -1185,8 +1019,8 @@ def get_live_market_quotes(symbols: Optional[str] = None):
         "quotes": stocks_out,
     }
     if symbols is None:
-        _cached_quotes = payload
-        _cached_quotes_ts = now_ts
+        _cached_status_dict = payload
+        _cached_status_ts = now_ts
     return payload
 
 
@@ -1410,15 +1244,7 @@ def get_lucide_js():
     raise HTTPException(status_code=404, detail="File not found")
 
 
-@app.get("/research", response_class=HTMLResponse)
-def research_workstation_html():
-    """Minimal quantitative research, intelligence, model lab, and observability interface."""
-    return RESEARCH_WORKSTATION_HTML
-
-
 _TRADING_DASHBOARD_PATH = settings.project_root / "frontend" / "trading_dashboard.html"
-_AGENT_CONSOLE_PATH = settings.project_root / "frontend" / "agent_console.html"
-_AEE_CONSOLE_PATH = settings.project_root / "frontend" / "aee_console.html"
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -1427,20 +1253,4 @@ def trading_dashboard_html():
     """Professional institutional trading dashboard with Groww API sync and risk console."""
     if _TRADING_DASHBOARD_PATH.exists():
         return _TRADING_DASHBOARD_PATH.read_text(encoding="utf-8")
-    return RESEARCH_WORKSTATION_HTML
-
-
-@app.get("/agent", response_class=HTMLResponse)
-def agent_console_html():
-    """Autonomous AI Research & Execution-Intelligence Command Centre."""
-    if _AGENT_CONSOLE_PATH.exists():
-        return _AGENT_CONSOLE_PATH.read_text(encoding="utf-8")
-    return RESEARCH_WORKSTATION_HTML
-
-
-@app.get("/aee", response_class=HTMLResponse)
-def aee_console_html():
-    """Real Autonomous Software Engineering System (AEE) Operational Console."""
-    if _AEE_CONSOLE_PATH.exists():
-        return _AEE_CONSOLE_PATH.read_text(encoding="utf-8")
-    return RESEARCH_WORKSTATION_HTML
+    return "<h1>Trading dashboard not found</h1>"
