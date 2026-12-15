@@ -1710,9 +1710,8 @@
       if (secondaryChartsLoaded) return;
       secondaryChartsLoaded = true;
 
-      // Load secondary charts (balance, breadth) in parallel
-      loadBalanceChart();
-      loadBreadthChart();
+      // Render secondary charts safely
+      if (typeof renderBalanceChart === 'function') renderBalanceChart();
     }
 
     // IntersectionObserver for lazy loading when charts come into viewport
