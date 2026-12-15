@@ -312,10 +312,10 @@
         </div>
 
         <div class="header-actions">
-          <div class="status-pill paper hidden" id="mode-pill" onclick="openModeModal()">
+          <div class="status-pill paper hidden" id="mode-pill" onclick="openModeModal()" title="Current Trading Mode">
             <span id="mode-pill-text">PAPER TRADING</span>
           </div>
-          <div class="status-pill paper" id="groww-pill" title="Groww API Connection">
+          <div class="status-pill paper" id="groww-pill" onclick="toggleGrowwDrawer()" title="Groww API Connection">
             <span id="groww-pill-text">GROWW: DISCONNECTED</span>
           </div>
           <input type="password" id="api-token-input" class="api-token-input mono" placeholder="API Token" aria-label="API Bearer Token" title="Enter your APEXQUANT_API_TOKEN">
