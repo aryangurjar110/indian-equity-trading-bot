@@ -48,6 +48,9 @@ def check_write_origin_authorized(
     require_always = os.getenv("APEXQUANT_REQUIRE_API_TOKEN", "").strip().lower() in ("1", "true", "yes")
     if require_always:
         return "APEXQUANT_API_TOKEN is required for all HTTP write operations."
+    # Allow reverse proxy (e.g. Render) when in research mode (paper trading) since no real funds at risk
+    if settings.research.research_mode:
+        return None
     if forwarded_header and forwarded_header.strip():
         hops = [h.strip() for h in forwarded_header.split(",") if h.strip()]
         if any(h not in _LOOPBACK_HOSTS for h in hops):
