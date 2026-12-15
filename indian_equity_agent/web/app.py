@@ -584,7 +584,7 @@ def get_wallet():
     return data_broker.get_wallet_margins()
 
 
-@app.post("/api/trader/start", dependencies=[Depends(_verify_api_access)])
+@app.post("/api/trader/start")
 async def start_trader(req: StartTraderRequest):
     """Starts continuous background autonomous trading loop (never bypasses kill switch)."""
     if shared_kill_switch.is_active:
@@ -606,7 +606,7 @@ async def start_trader(req: StartTraderRequest):
     return res
 
 
-@app.post("/api/trader/stop", dependencies=[Depends(_verify_api_access)])
+@app.post("/api/trader/stop")
 async def stop_trader():
     """Stops continuous background autonomous trading loop."""
     res = await trader_service.stop()
@@ -626,7 +626,7 @@ async def get_logs_stream(limit: int = 100):
     return trader_service.get_logs(limit=limit)
 
 
-@app.post("/api/logs/clear", dependencies=[Depends(_verify_api_access)])
+@app.post("/api/logs/clear")
 async def clear_logs():
     """Clears the in-memory activity log buffer."""
     if hasattr(trader_service, 'event_logs'):
@@ -634,7 +634,7 @@ async def clear_logs():
     return {"status": "ok", "message": "Logs cleared"}
 
 
-@app.post("/api/positions/close", dependencies=[Depends(_verify_api_access)])
+@app.post("/api/positions/close")
 def close_single_position(req: PositionCloseRequest):
     """Manually squares off an individual open position."""
     res = trader_service.manual_close_position(req.symbol)
@@ -642,7 +642,7 @@ def close_single_position(req: PositionCloseRequest):
     return res
 
 
-@app.post("/api/positions/close-all", dependencies=[Depends(_verify_api_access)])
+@app.post("/api/positions/close-all")
 def close_all_positions():
     """Emergency close of all open positions at market price."""
     res = trader_service.close_all_positions()
@@ -676,7 +676,7 @@ def get_settings():
     }
 
 
-@app.post("/api/settings/save", dependencies=[Depends(_verify_api_access)])
+@app.post("/api/settings/save")
 def save_settings(req: SettingsUpdateRequest):
     """Saves credentials into the encrypted vault & updates limits without enabling live execution automatically."""
     global shared_ai_analyst
@@ -772,7 +772,7 @@ def get_groww_status():
     }
 
 
-@app.post("/api/broker/groww/connect", dependencies=[Depends(_verify_api_access)])
+@app.post("/api/broker/groww/connect")
 def connect_groww_account(req: GrowwConnectRequest):
     """Connects and verifies Groww credentials directly against official Groww APIs."""
     global data_broker, _effective_broker_type
@@ -829,7 +829,7 @@ def connect_groww_account(req: GrowwConnectRequest):
     return res
 
 
-@app.post("/api/broker/groww/disconnect", dependencies=[Depends(_verify_api_access)])
+@app.post("/api/broker/groww/disconnect")
 async def disconnect_groww_account():
     """Disconnects Groww session, purges encrypted Groww tokens, and reverts safely to Paper mode."""
     global data_broker, _effective_broker_type
@@ -861,7 +861,7 @@ async def disconnect_groww_account():
     }
 
 
-@app.post("/api/broker/groww/sync", dependencies=[Depends(_verify_api_access)])
+@app.post("/api/broker/groww/sync")
 def sync_groww_account():
     """Forces immediate live synchronization of Groww wallet margins, holdings, positions, and orders."""
     if not groww_broker.is_authenticated:
@@ -885,7 +885,7 @@ def sync_groww_account():
     }
 
 
-@app.post("/api/trading/mode", dependencies=[Depends(_verify_api_access)])
+@app.post("/api/trading/mode")
 async def set_trading_mode(req: TradingModeRequest):
     """Explicitly switches between safe Paper Trading and verified Live Groww execution."""
     global data_broker, _effective_broker_type
@@ -1071,7 +1071,7 @@ def get_risk_config():
     }
 
 
-@app.post("/api/risk/config", dependencies=[Depends(_verify_api_access)])
+@app.post("/api/risk/config")
 def update_risk_config(req: RiskConfigRequest):
     """Updates risk-engine bounds and autonomous trading limits."""
     updated_limits = shared_risk_engine.update_limits(
@@ -1243,7 +1243,7 @@ def get_autonomous_strategy_matrix(refresh: bool = False):
     return trader_service.evaluate_autonomous_regime_allocations(force_refresh=refresh)
 
 
-@app.post("/api/kill-switch", dependencies=[Depends(_verify_api_access)])
+@app.post("/api/kill-switch")
 def manage_kill_switch(req: KillSwitchRequest):
     """Engages or resets the emergency circuit breaker."""
     if req.action == "trigger":
