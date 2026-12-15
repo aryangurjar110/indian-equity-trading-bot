@@ -318,6 +318,7 @@
           <div class="status-pill paper" id="groww-pill" title="Groww API Connection">
             <span id="groww-pill-text">GROWW: DISCONNECTED</span>
           </div>
+          <input type="password" id="api-token-input" class="api-token-input mono" placeholder="API Token" aria-label="API Bearer Token" title="Enter your APEXQUANT_API_TOKEN">
           <button id="kill-btn" class="btn btn-danger btn-sm" onclick="openKillSwitchModal()">KILL SWITCH</button>
         </div>
       </div>
@@ -641,6 +642,35 @@
           </div>
         </section>
 
+        <!-- SETTINGS PANEL -->
+        <section class="panel" id="settings-panel" style="margin-top: 12px;">
+          <div class="panel-header">
+            <span class="panel-title">System Settings</span>
+          </div>
+          <div class="panel-body">
+            <div class="card" style="background: var(--bg-elevated); border-color: var(--border);">
+              <div class="card-label">API Authorization Token (Required for Write Operations)</div>
+              <div class="form-group" style="margin-top: 8px;">
+                <input type="password" id="settings-api-token" class="mono" placeholder="Enter APEXQUANT_API_TOKEN" autocomplete="off" title="Your API token for authenticated write operations">
+              </div>
+              <div class="dim mono" style="font-size: 11px; margin-top: 8px;">This token must match the <code>APEXQUANT_API_TOKEN</code> set on your Render deployment. Required for Start/Stop trading, position management, and other write operations.</div>
+              <div class="form-row" style="margin-top: 12px;">
+                <button class="btn btn-sm btn-primary" onclick="saveApiToken()">Save Token</button>
+                <button class="btn btn-sm btn-secondary" onclick="clearApiToken()">Clear Token</button>
+              </div>
+            </div>
+            
+            <div class="card" style="background: var(--bg-elevated); border-color: var(--border); margin-top: 16px;">
+              <div class="card-label">Deployment Info</div>
+              <div class="dim mono" style="font-size: 11px;">
+                <div>Server IP: <span id="settings-server-ip" class="mono">—</span></div>
+                <div>Research Mode: <span id="settings-research-mode" class="mono">—</span></div>
+                <div>Live Execution: <span id="settings-live-exec" class="mono">—</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- EXECUTION BLOTTER -->
         <section class="panel" style="margin-top: 12px;">
           <div class="tabs" role="tablist" aria-label="Execution Blotter">
@@ -860,6 +890,43 @@
     const $ = (id) => document.getElementById(id);
     const $$ = (sel) => document.querySelectorAll(sel);
 
+    // API Token persistence
+    function loadApiToken() {
+      const saved = localStorage.getItem('apexquant_api_token');
+      if (saved) {
+        apiToken = saved;
+        const input = $('api-token-input');
+        const settingsInput = $('settings-api-token');
+        if (input) input.value = saved;
+        if (settingsInput) settingsInput.value = saved;
+      }
+    }
+
+    function saveApiToken() {
+      const input = $('settings-api-token') || $('api-token-input');
+      const token = input ? input.value.trim() : '';
+      if (!token) {
+        showToast('Please enter an API token first', 'warn');
+        return;
+      }
+      apiToken = token;
+      localStorage.setItem('apexquant_api_token', token);
+      // Also update the header input
+      const headerInput = $('api-token-input');
+      if (headerInput) headerInput.value = token;
+      showToast('API token saved successfully', 'info');
+    }
+
+    function clearApiToken() {
+      apiToken = '';
+      localStorage.removeItem('apexquant_api_token');
+      const headerInput = $('api-token-input');
+      const settingsInput = $('settings-api-token');
+      if (headerInput) headerInput.value = '';
+      if (settingsInput) settingsInput.value = '';
+      showToast('API token cleared', 'info');
+    }
+
     function showToast(msg, type = 'info') {
       const stack = $('toast-stack');
       const toast = document.createElement('div');
@@ -928,6 +995,9 @@
     }
     setInterval(updateClock, 1000);
     updateClock();
+
+    // Load saved API token on page load
+    loadApiToken();
 
     // API Token input
     $('api-token-input').addEventListener('change', (e) => { apiToken = e.target.value.trim(); });
@@ -1071,6 +1141,11 @@
       renderOrders(data.trader?.orders || []);
       renderRiskLimits(data.risk_limits || {});
       renderAnalytics(data);
+
+      // Update settings panel
+      setText('settings-server-ip', data.server_ip || '—');
+      setText('settings-research-mode', data.research_mode ? 'Enabled' : 'Disabled');
+      setText('settings-live-exec', data.allow_live_execution ? 'Allowed' : 'Blocked');
     }
 
     function renderPositions(positions) {
@@ -1619,10 +1694,59 @@
     }
 
     // ============= INIT =============
+    let chartsLoaded = false;
+    let secondaryChartsLoaded = false;
+
+    async function loadChartsLazy() {
+      if (chartsLoaded) return;
+      chartsLoaded = true;
+
+      // Load both primary charts in parallel
+      loadMarketHistoryChart();
+      loadAutonomousStrategyMatrix();
+    }
+
+    async function loadSecondaryChartsLazy() {
+      if (secondaryChartsLoaded) return;
+      secondaryChartsLoaded = true;
+
+      // Load secondary charts (balance, breadth) in parallel
+      loadBalanceChart();
+      loadBreadthChart();
+    }
+
+    // IntersectionObserver for lazy loading when charts come into viewport
+    function setupChartLazyLoading() {
+      const chartSections = [
+        { selector: '#price-chart-container', loader: loadChartsLazy },
+        { selector: '#weights-chart-container', loader: loadChartsLazy },
+        { selector: '#balance-chart-container', loader: loadSecondaryChartsLazy },
+        { selector: '#breadth-chart-container', loader: loadSecondaryChartsLazy },
+      ];
+
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            const section = chartSections.find(s => entry.target.matches(s.selector));
+            if (section) {
+              section.loader();
+              observer.unobserve(entry.target);
+            }
+          }
+        });
+      }, { rootMargin: '200px' }); // Start loading 200px before visible
+
+      chartSections.forEach(({ selector }) => {
+        const el = $(selector.replace('#', ''));
+        if (el) observer.observe(el);
+      });
+    }
+
     document.addEventListener('DOMContentLoaded', async () => {
-      await startPolling();
-      await loadMarketHistoryChart();
-      await loadAutonomousStrategyMatrix();
+      await startPolling();  // Critical: status, wallet, positions, orders - all fast
+      
+      // Setup lazy loading for charts - they load when scrolled into view
+      setupChartLazyLoading();
     });
 
     // Visibility change handling
