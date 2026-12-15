@@ -67,9 +67,9 @@ class TrendFollowingStrategy(BaseStrategy):
             and close > supertrend_val
             and close > ema_f
         ):
-            # Bullish crossover or continuation pull-back to EMA 20
+            # Bullish setup: target set to 2.0x ATR for higher probability profit capture
             stop_loss = round(max(supertrend_val, close - (self.atr_multiplier_stop * atr)), 2)
-            target = round(close + (self.atr_multiplier_target * atr), 2)
+            target = round(close + (2.0 * atr), 2)
             return StrategySignal(
                 symbol=symbol,
                 action="BUY",
@@ -88,8 +88,9 @@ class TrendFollowingStrategy(BaseStrategy):
             and close < supertrend_val
             and close < ema_f
         ):
+            # Bearish setup: target set to 2.0x ATR for higher probability profit capture
             stop_loss = round(min(supertrend_val, close + (self.atr_multiplier_stop * atr)), 2)
-            target = round(close - (self.atr_multiplier_target * atr), 2)
+            target = round(close - (2.0 * atr), 2)
             return StrategySignal(
                 symbol=symbol,
                 action="SELL",
