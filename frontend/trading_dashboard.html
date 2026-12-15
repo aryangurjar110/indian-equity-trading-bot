@@ -635,6 +635,7 @@
                 <span class="dim mono" style="font-size: 11px;">Default execution stays in Paper Mode even after Groww sync unless Live Execution is explicitly confirmed.</span>
                 <div style="display: flex; gap: 8px;">
                   <button type="button" class="btn btn-sm btn-secondary" onclick="saveGeminiOnly()">Save AI Key</button>
+                  <button type="button" class="btn btn-sm btn-secondary" onclick="clearGrowwCredentials()">Clear Saved</button>
                   <button type="button" class="btn btn-sm btn-blue" id="btn-groww-connect" onclick="connectGrowwAccount()">Verify &amp; Connect Groww</button>
                 </div>
               </div>
@@ -998,6 +999,7 @@
 
     // Load saved API token on page load
     loadApiToken();
+    loadGrowwCredentials();
 
     // API Token input
     $('api-token-input').addEventListener('change', (e) => { apiToken = e.target.value.trim(); });
@@ -1078,10 +1080,12 @@
       // P&L
       const netPnl = pf.daily_net_pnl || 0;
       setText('stat-net-pnl', fmtInr(netPnl));
-      $('stat-net-pnl').className = 'card-value mono ' + (netPnl >= 0 ? 'pos' : 'neg');
+      const netPnlEl = $('stat-net-pnl');
+      if (netPnlEl) netPnlEl.className = 'card-value mono ' + (netPnl >= 0 ? 'pos' : 'neg');
       setText('stat-gross-pnl', fmtInr(pf.daily_gross_pnl));
       setText('stat-charges', fmtInr(pf.total_charges));
-      $('stat-charges').className = 'card-row-value mono ' + (pf.total_charges > 0 ? 'neg' : '');
+      const chargesEl = $('stat-charges');
+      if (chargesEl) chargesEl.className = 'card-row-value mono ' + (pf.total_charges > 0 ? 'neg' : '');
       setText('stat-charges-breakdown', `${fmtInrCompact(pf.total_brokerage)} | ${fmtInrCompact(pf.total_taxes)}`);
 
       // Profit goal
@@ -1094,7 +1098,8 @@
 
       const dd = pf.drawdown_pct || 0;
       setText('stat-drawdown', `${fmtPct(dd)} / 6.0%`);
-      $('stat-drawdown').className = 'card-row-value mono ' + (dd >= 5.5 ? 'warn' : '');
+      const ddEl = $('stat-drawdown');
+      if (ddEl) ddEl.className = 'card-row-value mono ' + (dd >= 5.5 ? 'warn' : '');
 
       // Risk slots
       setText('stat-pos-count', pf.open_positions_count || 0);
@@ -1125,12 +1130,18 @@
 
       // Kill switch
       if (data.kill_switch_active) {
-        setClass($('kill-btn'), 'btn btn-sm btn-danger');
-        $('kill-btn').textContent = 'KILL ACTIVE';
+        const killBtn = $('kill-btn');
+        if (killBtn) {
+          killBtn.className = 'btn btn-sm btn-danger';
+          killBtn.textContent = 'KILL ACTIVE';
+        }
         setText('footer-status', '🚨 Kill Switch Active');
       } else {
-        setClass($('kill-btn'), 'btn btn-sm btn-danger');
-        $('kill-btn').textContent = 'KILL SWITCH';
+        const killBtn = $('kill-btn');
+        if (killBtn) {
+          killBtn.className = 'btn btn-sm btn-danger';
+          killBtn.textContent = 'KILL SWITCH';
+        }
         setText('footer-status', isLive ? 'Live Execution' : 'Paper Simulation');
         if (data.server_ip) setText('server-ip', data.server_ip);
       }
@@ -1331,6 +1342,42 @@
     }
 
     // ============= GROWW INTEGRATION =============
+    function loadGrowwCredentials() {
+      const saved = localStorage.getItem('apexquant_groww_creds');
+      if (saved) {
+        try {
+          const creds = JSON.parse(saved);
+          if (creds.apiKey) $('gw-api-key').value = creds.apiKey;
+          if (creds.apiSecret) $('gw-api-secret').value = creds.apiSecret;
+          if (creds.totp) $('gw-totp').value = creds.totp;
+          if (creds.accessToken) $('gw-access-token').value = creds.accessToken;
+          if (creds.geminiKey) $('gw-gemini-key').value = creds.geminiKey;
+        } catch (e) {
+          console.warn('Failed to parse saved Groww credentials');
+        }
+      }
+    }
+
+    function saveGrowwCredentials() {
+      const creds = {
+        apiKey: $('gw-api-key').value.trim(),
+        apiSecret: $('gw-api-secret').value.trim(),
+        totp: $('gw-totp').value.trim(),
+        accessToken: $('gw-access-token').value.trim(),
+        geminiKey: $('gw-gemini-key').value.trim(),
+      };
+      localStorage.setItem('apexquant_groww_creds', JSON.stringify(creds));
+    }
+
+    function clearGrowwCredentials() {
+      localStorage.removeItem('apexquant_groww_creds');
+      $('gw-api-key').value = '';
+      $('gw-api-secret').value = '';
+      $('gw-totp').value = '';
+      $('gw-access-token').value = '';
+      $('gw-gemini-key').value = '';
+    }
+
     function toggleGrowwDrawer() {
       const body = $('groww-drawer-body');
       body.classList.toggle('hidden');
@@ -1360,6 +1407,7 @@
         });
         if (res.connected) {
           showToast('Groww connected successfully', 'ok');
+          saveGrowwCredentials(); // Persist credentials locally
           if (geminiKey) await saveGeminiOnly();
         } else {
           showToast('Connection failed: ' + (res.message || 'Unknown error'), 'err');
