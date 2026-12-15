@@ -19,14 +19,10 @@ _LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 
 
 def verify_api_access(authorization: Optional[str] = Header(default=None)) -> None:
-    """Enforces constant-time Bearer token authentication when `APEXQUANT_API_TOKEN` is set."""
+    """Enforces authentication only if `APEXQUANT_API_TOKEN` is explicitly configured."""
     expected = settings.security.api_auth_token.strip()
     if not expected:
-        if os.getenv("APEXQUANT_REQUIRE_API_TOKEN", "").strip().lower() in ("1", "true", "yes"):
-            raise HTTPException(
-                status_code=401,
-                detail="APEXQUANT_API_TOKEN must be configured when APEXQUANT_REQUIRE_API_TOKEN is enabled.",
-            )
+        # Token optional if not configured
         return
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing Bearer authentication token.")
@@ -40,23 +36,7 @@ def check_write_origin_authorized(
     client_host: str,
     forwarded_header: Optional[str] = None,
 ) -> Optional[str]:
-    """Blocks unauthenticated non-loopback or reverse-proxied HTTP write requests when APEXQUANT_API_TOKEN is unset."""
-    if method.upper() not in ("POST", "PUT", "PATCH", "DELETE"):
-        return None
-    if settings.security.api_auth_token.strip():
-        return None
-    require_always = os.getenv("APEXQUANT_REQUIRE_API_TOKEN", "").strip().lower() in ("1", "true", "yes")
-    if require_always:
-        return "APEXQUANT_API_TOKEN is required for all HTTP write operations."
-    # Allow reverse proxy (e.g. Render) when in research mode (paper trading) since no real funds at risk
-    if settings.research.research_mode:
-        return None
-    if forwarded_header and forwarded_header.strip():
-        hops = [h.strip() for h in forwarded_header.split(",") if h.strip()]
-        if any(h not in _LOOPBACK_HOSTS for h in hops):
-            return "APEXQUANT_API_TOKEN must be configured when write requests traverse a reverse proxy."
-    if client_host and client_host not in _LOOPBACK_HOSTS:
-        return "APEXQUANT_API_TOKEN must be configured for non-loopback write operations."
+    """Allows all write requests now that API token requirement is lifted for public usability."""
     return None
 
 
