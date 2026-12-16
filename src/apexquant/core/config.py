@@ -47,7 +47,7 @@ class RiskConfig(BaseModel):
     """Independent deterministic risk management parameters."""
 
     max_position_size_pct: float = Field(default=0.10, description="Max 10% of portfolio in single stock")
-    max_risk_per_trade_pct: float = Field(default=0.01, description="Max 1% of total portfolio equity at risk")
+    max_risk_per_trade_pct: float = Field(default=0.015, description="Max 1.5% of total portfolio equity at risk per trade")
     max_portfolio_exposure_pct: float = Field(default=0.80, description="Max 80% capital invested; 20% cash reserve")
     max_daily_loss_pct: float = Field(default=0.02, description="Max 2% loss per day; triggers hard halt")
     max_drawdown_pct: float = Field(default=0.06, description="Max 6% total drawdown; halts all trading")
