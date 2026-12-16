@@ -23,7 +23,7 @@ class MomentumBreakoutStrategy(BaseStrategy):
         rsi_bullish_min: float = 55.0,
         rsi_bullish_max: float = 75.0,
         atr_stop_multiplier: float = 1.5,
-        risk_reward_ratio: float = 2.0,
+        risk_reward_ratio: float = 1.8,
     ):
         super().__init__(name="MomentumBreakout_Donchian_Volume")
         self.donchian_period = donchian_period

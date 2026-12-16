@@ -20,7 +20,7 @@ class VolatilityBreakoutStrategy(BaseStrategy):
         self,
         bandwidth_threshold: float = 0.04,  # Narrow band indicating tight consolidation
         atr_multiplier_stop: float = 1.5,
-        atr_multiplier_target: float = 3.0,
+        atr_multiplier_target: float = 2.0,
     ):
         super().__init__(name="VolatilityBreakout_Squeeze_Expansion")
         self.bandwidth_threshold = bandwidth_threshold
