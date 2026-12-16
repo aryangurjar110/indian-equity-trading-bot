@@ -14,11 +14,10 @@ import logging
 import os
 import time
 import urllib.error
-
-# Get public IP for Groww whitelist
 import urllib.request
 import uuid
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from typing import Any, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -1241,6 +1240,111 @@ def get_market_history(symbol: str = "^NSEI", period: str = "6mo", interval: str
 def get_autonomous_strategy_matrix(refresh: bool = False):
     """Returns non-manual regime detection, per-symbol autonomous strategy picks, and dynamic evolution weights."""
     return trader_service.evaluate_autonomous_regime_allocations(force_refresh=refresh)
+
+
+@app.get("/api/balance/telemetry")
+def get_balance_telemetry():
+    """Returns genuine observed account balance & P&L telemetry from persisted history (zero synthetic data)."""
+    hist = list(trader_service.balance_history)
+    if not hist:
+        return {
+            "status": "NO_DATA",
+            "message": "No balance telemetry recorded yet. Start the trader or wait for first snapshot.",
+            "points": [],
+            "summary": {}
+        }
+    
+    latest = hist[-1]
+    first = hist[0]
+    total_start = float(first.get("total_equity", 0.0))
+    total_now = float(latest.get("total_equity", 0.0))
+    net_pnl = float(latest.get("net_pnl", 0.0))
+    
+    # Build time series for equity curve
+    timestamps = [h["timestamp"] for h in hist]
+    equity_curve = [float(h.get("total_equity", 0.0)) for h in hist]
+    cash_curve = [float(h.get("cash", 0.0)) for h in hist]
+    holdings_curve = [float(h.get("holdings_value", 0.0)) for h in hist]
+    pnl_curve = [float(h.get("net_pnl", 0.0)) for h in hist]
+    
+    return {
+        "status": "OK",
+        "mode": latest.get("mode", "PAPER"),
+        "groww_connected": latest.get("groww_connected", False),
+        "points": len(hist),
+        "summary": {
+            "starting_equity": round(total_start, 2),
+            "current_equity": round(total_now, 2),
+            "net_pnl": round(net_pnl, 2),
+            "net_pnl_pct": round(((total_now / total_start) - 1.0) * 100.0, 2) if total_start > 0 else 0.0,
+            "cash": round(float(latest.get("cash", 0.0)), 2),
+            "holdings_value": round(float(latest.get("holdings_value", 0.0)), 2),
+            "groww_cash": round(float(latest.get("groww_cash", 0.0)), 2),
+            "groww_total": round(float(latest.get("groww_total", 0.0)), 2),
+        },
+        "series": {
+            "timestamps": timestamps,
+            "equity": equity_curve,
+            "cash": cash_curve,
+            "holdings": holdings_curve,
+            "net_pnl": pnl_curve,
+        },
+        "raw_points": hist
+    }
+
+
+@app.get("/api/market/breadth")
+def get_market_breadth():
+    """Returns NSE watchlist daily return breadth from real market quotes (zero synthetic data)."""
+    watchlist = trader_service.watchlist[:50]
+    now_ist = IndianMarketCalendar.now_ist()
+    start_dt = now_ist - timedelta(days=2)
+    
+    results = []
+    for sym in watchlist:
+        try:
+            bars = data_source.get_historical_bars(sym, start_date=start_dt, end_date=now_ist, interval="1d")
+            if not bars or len(bars) < 2:
+                continue
+            closes = [float(b.close) for b in bars]
+            day_ret = ((closes[-1] / closes[-2]) - 1.0) * 100.0 if closes[-2] > 0 else 0.0
+            results.append({
+                "symbol": sym.replace(".NS", ""),
+                "close": round(closes[-1], 2),
+                "day_return_pct": round(day_ret, 2),
+                "direction": "UP" if day_ret > 0.1 else ("DOWN" if day_ret < -0.1 else "FLAT")
+            })
+        except Exception:
+            continue
+    
+    if not results:
+        return {
+            "status": "FEED_UNAVAILABLE",
+            "message": "Real-time market breadth data unavailable.",
+            "breadth": {}
+        }
+    
+    up = sum(1 for r in results if r["direction"] == "UP")
+    down = sum(1 for r in results if r["direction"] == "DOWN")
+    flat = sum(1 for r in results if r["direction"] == "FLAT")
+    total = len(results)
+    
+    results.sort(key=lambda x: x["day_return_pct"], reverse=True)
+    
+    return {
+        "status": "OK",
+        "timestamp_ist": now_ist.strftime("%Y-%m-%d %H:%M:%S IST"),
+        "symbols_scanned": total,
+        "breadth": {
+            "advancing": up,
+            "declining": down,
+            "unchanged": flat,
+            "advance_decline_ratio": round(up / max(down, 1), 2),
+            "pct_advancing": round((up / total) * 100.0, 1),
+            "pct_declining": round((down / total) * 100.0, 1),
+        },
+        "details": results
+    }
 
 
 @app.post("/api/kill-switch")

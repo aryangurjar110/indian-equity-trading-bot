@@ -540,7 +540,7 @@
             </div>
             <div class="panel-body" style="padding: 0;">
               <div class="chart-container" id="balance-chart-container">
-                <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-muted);">Recording live backend equity snapshots…</div>
+                <div id="balance-chart-loading" style="display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-muted);">Recording live backend equity snapshots…</div>
               </div>
             </div>
           </article>
@@ -552,7 +552,7 @@
             </div>
             <div class="panel-body" style="padding: 0;">
               <div class="chart-container" id="breadth-chart-container">
-                <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-muted);">Loading watchlist return bars…</div>
+                <div id="breadth-chart-loading" style="display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-muted);">Loading watchlist return bars…</div>
               </div>
             </div>
           </article>
@@ -1728,34 +1728,155 @@
       renderBalanceChart();
     }
 
-    function renderBalanceChart() {
+    async function renderBalanceChart() {
       const wrap = $('balance-chart-container');
+      const loading = $('balance-chart-loading');
       if (!wrap) return;
-      wrap.innerHTML = `
-        <div style="padding: 24px; text-align: center; color: var(--text-dim); font-size: 12px;">
-          <div class="mono" style="font-size: 16px; font-weight: 700; color: var(--accent); margin-bottom: 6px;">INR 5,00,000.00</div>
-          <div>Initial Equity / Cash Baseline (Live telemetry tracking active)</div>
-        </div>
-      `;
+      if (loading) loading.remove();
+
+      try {
+        const data = await API.get('/api/balance/telemetry');
+        if (data.status !== 'OK' || !data.series || !data.series.equity || data.series.equity.length === 0) {
+          wrap.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);">No balance telemetry recorded yet. Start the trader to begin tracking.</div>';
+          return;
+        }
+
+        const equity = data.series.equity;
+        const cash = data.series.cash;
+        const holdings = data.series.holdings;
+        const pnl = data.series.net_pnl;
+        const timestamps = data.series.timestamps;
+        const mode = data.mode;
+        const growwConnected = data.groww_connected;
+
+        const n = equity.length;
+        const w = wrap.clientWidth || 600;
+        const h = 260;
+        const pad = { t: 20, r: 80, b: 40, l: 65 };
+        const cw = w - pad.l - pad.r;
+        const ch = h - pad.t - pad.b;
+
+        const minV = Math.min(...equity.filter(v => v != null));
+        const maxV = Math.max(...equity.filter(v => v != null));
+        const range = maxV - minV || 1;
+        const y = v => pad.t + ch - ((v - minV) / range) * ch;
+        const x = i => pad.l + (i / (n - 1)) * cw;
+
+        let svg = `<svg class="chart-svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`;
+        // Grid
+        for (let i = 0; i <= 4; i++) {
+          const gy = pad.t + (i / 4) * ch;
+          svg += `<line x1="${pad.l}" y1="${gy}" x2="${w - pad.r}" y2="${gy}" stroke="var(--border)" stroke-width="0.5"/>`;
+        }
+        // Zero line reference
+        const startEquity = equity[0];
+        const zeroY = y(startEquity);
+        svg += `<line x1="${pad.l}" y1="${zeroY}" x2="${w - pad.r}" y2="${zeroY}" stroke="var(--border-bright)" stroke-width="1" stroke-dasharray="4,4" opacity="0.5"/>`;
+
+        // Area fill
+        svg += `<path d="${equity.map((v, i) => (i === 0 ? 'M' : 'L') + ` ${x(i)} ${y(v)}`).join(' ')} L${x(n-1)} ${h - pad.b} L${x(0)} ${h - pad.b} Z" fill="var(--accent-dim)" opacity="0.3"/>`;
+        // Equity line
+        const equityColor = equity[n-1] >= startEquity ? 'var(--accent)' : 'var(--crimson)';
+        svg += `<path d="${equity.map((v, i) => (i === 0 ? 'M' : 'L') + ` ${x(i)} ${y(v)}`).join(' ')}" stroke="${equityColor}" stroke-width="2" fill="none"/>`;
+        
+        // Current equity marker
+        const lastEquity = equity[n-1];
+        svg += `<circle cx="${x(n-1)}" cy="${y(lastEquity)}" r="4" fill="${equityColor}" stroke="var(--bg)" stroke-width="2"/>`;
+        svg += `<text x="${w - pad.r + 10}" y="${y(lastEquity) + 4}" font-size="11" fill="${equityColor}" font-family="monospace" font-weight="600">${fmtInr(lastEquity)}</text>`;
+        
+        // Starting equity label
+        svg += `<text x="${pad.l - 10}" y="${zeroY + 4}" text-anchor="end" font-size="10" fill="var(--text-muted)" font-family="monospace">${fmtInr(startEquity)}</text>`;
+        
+        // Y-axis labels
+        for (let i = 0; i <= 4; i++) {
+          const val = maxV - (i / 4) * range;
+          svg += `<text x="${pad.l - 10}" y="${pad.t + (i / 4) * ch + 4}" text-anchor="end" font-size="10" fill="var(--text-muted)" font-family="monospace">${fmtInr(val)}</text>`;
+        }
+        // X-axis labels
+        const step = Math.max(1, Math.floor(n / 6));
+        for (let i = 0; i < n; i += step) {
+          svg += `<text x="${x(i)}" y="${h - pad.b + 20}" text-anchor="middle" font-size="9" fill="var(--text-muted)" font-family="monospace">${timestamps[i]}</text>`;
+        }
+        svg += `</svg>`;
+
+        wrap.innerHTML = svg;
+
+        // Update summary cards if they exist
+        if (data.summary) {
+          setText('stat-equity', fmtInr(data.summary.current_equity));
+          setText('stat-net-pnl', (data.summary.net_pnl >= 0 ? '+' : '') + fmtInr(data.summary.net_pnl));
+          setText('stat-pnl-pct', (data.summary.net_pnl_pct >= 0 ? '+' : '') + data.summary.net_pnl_pct.toFixed(2) + '%');
+          const pnlEl = $('stat-net-pnl');
+          if (pnlEl) pnlEl.className = 'card-row-value ' + (data.summary.net_pnl >= 0 ? 'pos' : 'neg');
+          const pctEl = $('stat-pnl-pct');
+          if (pctEl) pctEl.className = 'card-row-value ' + (data.summary.net_pnl_pct >= 0 ? 'pos' : 'neg');
+        }
+      } catch (e) {
+        wrap.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--crimson);">Failed to load: ' + e.message + '</div>';
+      }
     }
 
-    function renderBreadthChart() {
+    async function renderBreadthChart() {
       const wrap = $('breadth-chart-container');
+      const loading = $('breadth-chart-loading');
       if (!wrap) return;
-      wrap.innerHTML = `
-        <div style="padding: 20px; text-align: center; color: var(--text-dim); font-size: 12px;">
-          <div class="mono" style="font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 6px;">NSE Watchlist Breadth: Balanced</div>
-          <div>All 46 symbols monitored continuously via real-time market quotes.</div>
-        </div>
-      `;
+      if (loading) loading.remove();
+
+      try {
+        const data = await API.get('/api/market/breadth');
+        if (data.status !== 'OK' || !data.details || data.details.length === 0) {
+          wrap.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);">Market breadth data unavailable.</div>';
+          return;
+        }
+
+        const details = data.details;
+        const breadth = data.breadth;
+        const n = details.length;
+        const w = wrap.clientWidth || 600;
+        const h = 260;
+        const pad = { t: 20, r: 12, b: 40, l: 50 };
+        const cw = w - pad.l - pad.r;
+        const ch = h - pad.t - pad.b;
+
+        const maxAbsRet = Math.max(...details.map(d => Math.abs(d.day_return_pct)), 1);
+        const barW = Math.max(8, cw / n - 4);
+        
+        let svg = `<svg class="chart-svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`;
+        // Zero line
+        const zeroY = pad.t + ch * (maxAbsRet / (2 * maxAbsRet));
+        svg += `<line x1="${pad.l}" y1="${zeroY}" x2="${w - pad.r}" y2="${zeroY}" stroke="var(--border-bright)" stroke-width="1" stroke-dasharray="4,4" opacity="0.5"/>`;
+
+        details.forEach((d, i) => {
+          const ret = d.day_return_pct;
+          const barH = (Math.abs(ret) / maxAbsRet) * (ch / 2);
+          const x = pad.l + (i / (n - 1 || 1)) * cw;
+          const color = ret > 0.1 ? 'var(--accent)' : (ret < -0.1 ? 'var(--crimson)' : 'var(--amber)');
+          const y = ret > 0 ? zeroY - barH : zeroY;
+          svg += `<rect x="${x - barW/2}" y="${y}" width="${barW}" height="${barH}" fill="${color}" opacity="0.8" rx="1"/>`;
+          svg += `<text x="${x}" y="${h - pad.b + 18}" text-anchor="middle" font-size="7" fill="var(--text-muted)" font-family="monospace">${d.symbol}</text>`;
+          // Value label on bar
+          const labelY = ret > 0 ? y - 4 : zeroY + barH + 12;
+          svg += `<text x="${x}" y="${labelY}" text-anchor="middle" font-size="7" fill="${color}" font-family="monospace" font-weight="600">${ret >= 0 ? '+' : ''}${ret.toFixed(1)}%</text>`;
+        });
+        
+        // Legend / summary
+        svg += `<text x="${w - pad.r}" y="${pad.t + 14}" text-anchor="end" font-size="10" fill="var(--accent)" font-family="monospace" font-weight="600">▲ ${breadth.advancing}</text>`;
+        svg += `<text x="${w - pad.r}" y="${pad.t + 28}" text-anchor="end" font-size="10" fill="var(--crimson)" font-family="monospace" font-weight="600">▼ ${breadth.declining}</text>`;
+        svg += `<text x="${w - pad.r}" y="${pad.t + 42}" text-anchor="end" font-size="10" fill="var(--amber)" font-family="monospace" font-weight="600">■ ${breadth.unchanged}</text>`;
+        svg += `<text x="${w - pad.r}" y="${pad.t + 56}" text-anchor="end" font-size="10" fill="var(--text-dim)" font-family="monospace">A/D: ${breadth.advance_decline_ratio}</text>`;
+        svg += `</svg>`;
+
+        wrap.innerHTML = svg;
+      } catch (e) {
+        wrap.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--crimson);">Failed to load: ' + e.message + '</div>';
+      }
     }
 
     async function loadSecondaryChartsLazy() {
       if (secondaryChartsLoaded) return;
       secondaryChartsLoaded = true;
 
-      renderBalanceChart();
-      renderBreadthChart();
+      await Promise.all([renderBalanceChart(), renderBreadthChart()]);
     }
 
     // IntersectionObserver for lazy loading when charts come into viewport
